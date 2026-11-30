@@ -89,11 +89,24 @@ export interface LandingClub {
     operator?: LandingOperator | null;
 }
 
+export interface GiftClaimCondition {
+    kind?: string;
+    min_minutes?: number;
+    min_minutes_hint?: number;
+    wait_days?: number;
+    open?: { mode?: 'next_club_day' | 'on_check' | 'after_hours'; hour?: number; hours?: number };
+}
+
 export interface LeadGift {
     reward_type: 'BONUSES' | 'MONEY' | 'PRODUCT' | 'MANUAL';
     reward_text?: string;
     reward_icon?: string;
-    reward_meta?: { bonus_amount?: number;[k: string]: any };
+    reward_meta?: {
+        bonus_amount?: number;
+        /** Условие «после визита»: подарок откроется после первого визита в клуб (ЕРП, 30.11.2026). */
+        claim_condition?: GiftClaimCondition;
+        [k: string]: any;
+    };
     expires_in_days?: string;
 }
 

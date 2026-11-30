@@ -143,6 +143,28 @@ const formatDelay = (hours: number): string => {
     ].filter(Boolean).join(' ');
 };
 
+/**
+ * Условие «после первого визита» (ЕРП, 30.11.2026): `reward_meta.claim_condition`. Важнее
+ * `activate_after_hours`. Возвращает текст обещания или null, если условия нет.
+ */
+const claimConditionText = (gift: LeadGift | null | undefined): string | null => {
+    const cc = gift?.reward_meta?.claim_condition;
+    if (!cc || typeof cc !== 'object') return null;
+    const xRaw = Number(cc.min_minutes ?? cc.min_minutes_hint ?? 30);
+    const x = Number.isFinite(xRaw) && xRaw > 0 ? Math.round(xRaw) : 30;
+    const nRaw = Number(gift?.expires_in_days);
+    const n = Number.isFinite(nRaw) && nRaw > 0 ? Math.round(nRaw) : 0;
+    const visit = `первого визита не меньше ${x} ${plural(x, 'минуты', 'минут', 'минут')}`;
+    const tail = n > 0 ? ` и будет действовать ${n} ${plural(n, 'день', 'дня', 'дней')}` : '';
+    const mode = cc.open?.mode;
+    if (mode === 'on_check') return `Подарок откроется сразу после ${visit}${tail}`;
+    if (mode === 'after_hours') {
+        const h = Math.round(Number(cc.open?.hours));
+        if (Number.isFinite(h) && h > 0) return `Подарок откроется через ${h} ч после ${visit}${tail}`;
+    }
+    return `Подарок откроется на следующий день после ${visit}${tail}`;
+};
+
 const secondaryBtn = 'flex items-center justify-center gap-2 w-full py-4 rounded-2xl glass-light text-white/60 hover:text-white hover:bg-white/8 active:bg-white/12 active:scale-[0.98] transition-all text-sm font-bold';
 
 const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clubLogo = null, currency, address, onClose, gift, appUrl, giftStatus, giftReason, duplicate, prevGiftState, ineligibleBy, ineligibleReasons = [], clubPromoCount, healthWarning, onEvent }) => {
@@ -154,7 +176,8 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
     // «Уже в инвентаре» и «ждёт регистрации» НЕ различаем: разница выдаёт, есть ли у номера
     // аккаунт, а номер в форме может быть чужим. «Зайдите по номеру» верно для обоих.
     const showGift = !!gift && giftStatus !== 'none';
-    const delayHours = giftDelayHours(gift);
+    const claimText = claimConditionText(gift);
+    const delayHours = claimText ? 0 : giftDelayHours(gift);
     // Повторная отправка в пределах 30 минут: заявка одна, подарок за неё уже решён.
     const repeatedNow = !!duplicate;
     // Подарок ПРОШЛОЙ заявки этой формы ещё не забран. Бьёт любую причину отказа: гостю,
@@ -170,7 +193,7 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
 
     const primary = showGift
         // Подарок с задержкой ещё нельзя забрать — кнопка ведёт посмотреть его, а не «забрать».
-        ? { label: delayHours > 0 ? 'Открыть Loot Arena' : 'Забрать в Loot Arena', where: 'success_app' }
+        ? { label: delayHours > 0 || claimText ? 'Открыть Loot Arena' : 'Забрать в Loot Arena', where: 'success_app' }
         : unclaimed
             ? { label: 'Забрать подарок', where: 'success_app_unclaimed' }
             : { label: 'Открыть Loot Arena', where: 'success_app_nogift' };
@@ -242,7 +265,9 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
                                 {repeatedNow ? (
                                     <>Вы отправили её только что — второй раз подарок не выдаётся. Он уже закреплён за вашим номером в <span className="text-white font-bold">Loot Arena</span>.</>
                                 ) : (
-                                    delayHours > 0 ? (
+                                    claimText ? (
+                                        <>{claimText}.<br />Проверить можно в приложении <span className="text-white font-bold">Loot Arena</span> — кнопка «Проверить» у подарка.</>
+                                    ) : delayHours > 0 ? (
                                         <>Зайдите в <span className="text-white font-bold">Loot Arena</span> по номеру из заявки — подарок уже будет в инвентаре, а забрать его можно через <span className="text-white font-bold">{formatDelay(delayHours)}</span> после заявки.</>
                                     ) : (
                                         <>Зайдите в <span className="text-white font-bold">Loot Arena</span> по номеру из заявки — подарок будет ждать в инвентаре.</>
