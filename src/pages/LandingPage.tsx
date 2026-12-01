@@ -3,6 +3,7 @@ import ClubHeader from '../components/ClubHeader';
 import ClubPicker from '../components/ClubPicker';
 import OfferCard from '../components/OfferCard';
 import LeadForm from '../components/LeadForm';
+import type { SurveyServerErrors } from '../utils/survey';
 import SuccessScreen from '../components/SuccessScreen';
 import AgeGateScreen from '../components/AgeGateScreen';
 // Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен.
@@ -72,6 +73,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // Ошибка ОТПРАВКИ (лимит, отказ капчи) — в отличие от `error` не подменяет собой весь лендинг,
     // а показывается под полем телефона: страница жива, гость может повторить.
     const [submitError, setSubmitError] = useState<string>();
+    const [surveyErrors, setSurveyErrors] = useState<SurveyServerErrors | null>(null);
     const [submittedPhone, setSubmittedPhone] = useState<string>();
     const [variant, setVariant] = useState<string>();
     const [error, setError] = useState<string>();
@@ -250,7 +252,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         window.setTimeout(() => setClubHighlight(false), 2200);
     };
 
-    const handleSubmit = async (formData: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number }) => {
+    const handleSubmit = async (formData: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number; answers?: Record<string, string | string[] | number>; surveyAnonymous?: boolean }) => {
         if (!landing || isSubmitting) return;
         if (landing.form.isNetwork && !selectedClub) { focusClubPicker(); return; }
         // Блок повторной отправки: заявка уже принята — просто показываем экран успеха, новую заявку не шлём
@@ -261,6 +263,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         setIsSubmitting(true);
         setError(undefined);
         setSubmitError(undefined);
+        setSurveyErrors(null);
         setSubmittedPhone(formData.phone);
 
         try {
@@ -291,6 +294,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 consent_version: CONSENT_VERSION,
                 // Форма 18+: сюда доходят только после ответа «Да» на вопрос о возрасте.
                 age_confirmed: landing.form.ageGate ? true : undefined,
+                // Анкета: ключи только если у формы она есть (сетевая и «без вопросов» — как раньше).
+                ...(landing.form.survey && formData.answers ? { answers: formData.answers, survey_anonymous: !!formData.surveyAnonymous } : {}),
             };
 
             let result = await submitLead(payload);
@@ -316,6 +321,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 if (result.error === 'club_not_in_form') setSelectedClub(null);
                 focusClubPicker();
                 trackEvent(landing.form.id, 'submit_error', { error: result.error }, { variant, utm });
+                return;
+            }
+
+            // Анкета не прошла проверку на сервере: подсветить названные вопросы, введённое остаётся в форме.
+            if (!result.ok && result.error === 'survey_incomplete') {
+                setSubmitError('Ответьте на выделенные вопросы.');
+                setSurveyErrors({ missing: result.surveyMissing || [], bad: result.surveyBad || [], n: Date.now() });
+                trackEvent(landing.form.id, 'submit_error', { error: 'survey_incomplete' }, { variant, utm });
                 return;
             }
 
@@ -536,6 +549,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             ctaText={ctaText}
                             onEvent={track}
                             submitError={submitError}
+                            survey={landing.form.survey}
+                            surveyServerErrors={surveyErrors}
                             blocked={needClub}
                             blockReason={needClub ? 'Сначала выберите клуб' : undefined}
                             onBlocked={focusClubPicker}
@@ -626,6 +641,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                                 ctaText={ctaText}
                                 onEvent={track}
                                 submitError={submitError}
+                            survey={landing.form.survey}
+                            surveyServerErrors={surveyErrors}
                                 blocked={needClub}
                                 blockReason={needClub ? 'Сначала выберите клуб' : undefined}
                                 onBlocked={focusClubPicker}
@@ -726,6 +743,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             ctaText={ctaText}
                             onEvent={track}
                             submitError={submitError}
+                            survey={landing.form.survey}
+                            surveyServerErrors={surveyErrors}
                             blocked={needClub}
                             blockReason={needClub ? 'Сначала выберите клуб' : undefined}
                             onBlocked={focusClubPicker}

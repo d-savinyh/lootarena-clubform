@@ -3,6 +3,8 @@ import { getPhoneFormat, applyMask, phoneDigits, isValidPhone } from '../utils/p
 import ConsentSheet from './ConsentSheet';
 import { PRIVACY_URL, type ForeignTracker } from '../utils/consent';
 import type { LandingOperator } from '../utils/api';
+import SurveyBlock, { type QuestionErrors } from './SurveyBlock';
+import { checkSurvey, buildAnswers, type Survey, type SurveyDraft, type SurveyServerErrors, type SurveyValue } from '../utils/survey';
 // Превью ЕРП (/__preview) — без автофокуса; модуль превью сюда не тянем (стартовый чанк).
 const IS_PREVIEW = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/__preview';
 
@@ -11,7 +13,11 @@ interface LeadFormProps {
     /** Валюта клуба — задаёт формат телефона: RUB → +7, BYN → +375, UZS → +998. */
     currency?: string;
     clubAddress?: string;
-    onSubmit: (data: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number }) => Promise<void>;
+    onSubmit: (data: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number; answers?: Record<string, string | string[] | number>; surveyAnonymous?: boolean }) => Promise<void>;
+    /** Анкета формы (`form.survey`): блок вопросов над полем телефона. null/нет — форма как раньше. */
+    survey?: Survey | null;
+    /** Отказ сервера `survey_incomplete`: подсветить эти вопросы, введённое не терять. */
+    surveyServerErrors?: SurveyServerErrors | null;
     isLoading?: boolean;
     /** Текст CTA-кнопки (из настроек формы) */
     ctaText?: string;
@@ -35,7 +41,7 @@ interface LeadFormProps {
     foreignTrackers?: ForeignTracker[];
 }
 
-const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers }) => {
+const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, survey, surveyServerErrors }) => {
     const [consentOpen, setConsentOpen] = useState(false);
     const fmt = getPhoneFormat(currency);
     const [phone, setPhone] = useState('');
@@ -46,6 +52,29 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
     const [hp, setHp] = useState('');
     // Момент показа формы. Сервер отбраковывает отправку быстрее 1.5 с — руками так не успеть.
     const mountedAt = React.useRef(Date.now());
+
+    // Анкета: ответы гостя и подсветка вопросов. Ввод сохраняется при любых отказах — гость ничего не набирает заново.
+    const [draft, setDraft] = useState<SurveyDraft>({});
+    const [qErrors, setQErrors] = useState<QuestionErrors>({});
+    const scrollToQuestion = (id: string) => {
+        window.setTimeout(() => {
+            try { document.getElementById(`sq-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* старый браузер */ }
+        }, 0);
+    };
+    const handleSurveyChange = (id: string, value: SurveyValue) => {
+        setDraft(d => ({ ...d, [id]: value }));
+        setQErrors(e => { if (!e[id]) return e; const rest = { ...e }; delete rest[id]; return rest; });
+    };
+    // Ответ сервера `survey_incomplete`: отметить названные вопросы и прокрутить к первому (в порядке анкеты).
+    React.useEffect(() => {
+        if (!surveyServerErrors || !survey) return;
+        const errs: QuestionErrors = {};
+        surveyServerErrors.missing.forEach(id => { errs[id] = 'missing'; });
+        surveyServerErrors.bad.forEach(id => { errs[id] = 'bad'; });
+        setQErrors(errs);
+        const first = survey.questions.find(q => errs[q.id]);
+        if (first) scrollToQuestion(first.id);
+    }, [surveyServerErrors, survey]);
 
     const inputRef = React.useRef<HTMLInputElement>(null);
     // Куда вернуть курсор после того, как маска перепишет значение. Без этого он прыгает
@@ -89,6 +118,20 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
         onEvent?.('cta_click');
         // Гард обязателен даже при «живой» кнопке: она кликается, просто ведёт к требованию.
         if (blocked) { onEvent?.('submit_blocked', { reason: 'club_required' }); onBlocked?.(); return; }
+        // Анкета выше телефона — её и проверяем первой: обязательные заполнены, длина, диапазон числа.
+        if (survey) {
+            const { missing, bad } = checkSurvey(survey, draft);
+            if (missing.length || bad.length) {
+                const errs: QuestionErrors = {};
+                missing.forEach(id => { errs[id] = 'missing'; });
+                bad.forEach(id => { errs[id] = 'bad'; });
+                setQErrors(errs);
+                const first = survey.questions.find(q => errs[q.id]);
+                if (first) scrollToQuestion(first.id);
+                onEvent?.('submit_error', { error: 'survey_invalid' });
+                return;
+            }
+        }
         const digits = phoneDigits(phone, fmt);
         if (digits.length < fmt.total) { setError('Введите номер телефона'); return; }
         // Маска принимала любую цифру после кода страны, поэтому опечатка в одну позицию
@@ -100,7 +143,10 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
             return;
         }
         onEvent?.('phone_valid');
-        await onSubmit({ name: '', phone: `+${digits}`, hp, formMs: Date.now() - mountedAt.current });
+        await onSubmit({
+            name: '', phone: `+${digits}`, hp, formMs: Date.now() - mountedAt.current,
+            ...(survey ? { answers: buildAnswers(survey, draft), surveyAnonymous: survey.anonymous } : {}),
+        });
     };
 
     const inputClass = (hasError: boolean) =>
@@ -108,7 +154,7 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
         } ${hasError ? 'input-error' : ''}`;
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4 animate-slide-up-delay-2">
+        <form onSubmit={handleSubmit} noValidate={!!survey} className="space-y-4 animate-slide-up-delay-2">
             <div className={`glass rounded-[28px] ${isDesktop ? 'p-8' : 'p-6'}`}>
                 <h3 className={`font-black text-white mb-1 ${isDesktop ? 'text-2xl' : 'text-xl'}`}>
                     Забери подарок
@@ -116,6 +162,11 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                 <p className="text-sm text-white/35 mb-5">
                     Введите номер — подарок придёт в приложение после регистрации
                 </p>
+
+                {survey && (
+                    <SurveyBlock survey={survey} brandColor={brandColor} draft={draft} errors={qErrors}
+                        onChange={handleSurveyChange} isDesktop={isDesktop} />
+                )}
 
                 <input
                     ref={inputRef}
@@ -176,6 +227,10 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                     ctaText || 'Забрать оффер'
                 )}
             </button>
+
+            {survey?.anonymous && (
+                <p className="text-[12px] text-white/35 text-center -mt-1">Клуб не увидит ваше имя</p>
+            )}
 
             {/* Дисклеймер. Упоминание SmartCaptcha обязательно: значок капчи мы прячем
                 (hideShield), а условия сервиса требуют уведомить о её использовании. */}

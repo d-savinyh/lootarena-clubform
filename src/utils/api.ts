@@ -3,6 +3,7 @@ import { normalizeAgeGate, type LeadAgeGate } from './ageGate';
 import { rememberMetrikaClientId } from './clickIds';
 export type { LeadAgeGate } from './ageGate';
 import { normalizePage, type LandingPageDesign } from './page';
+import { normalizeSurvey, type Survey } from './survey';
 
 // Для dev используем proxy (настроен в vite.config.ts), для prod — прямой URL
 const API_URL = import.meta.env.VITE_API_BASE_URL || 'https://n8n.lootarena.ru/webhook';
@@ -48,6 +49,8 @@ export interface ClubLanding {
         ageGate?: LeadAgeGate | null;
         /** Лид-формы 2.0: тема и блоки страницы (offer_config.page). null — прежний вид страницы. */
         page?: LandingPageDesign | null;
+        /** Анкета формы: вопросы между оффером и телефоном. null — блока нет, страница как раньше (сетевые формы — всегда null). */
+        survey?: Survey | null;
         /** Короткая ссылка канала /<форма>/<код>: метки сохранённой UTM-ссылки клуба. null — кода нет или он неизвестен. */
         linkUtm?: LinkUtm | null;
     };
@@ -139,6 +142,10 @@ export interface LeadSubmission {
     /** Гость ответил «Да» на вопрос о возрасте (только у форм с ageGate). Сервер пока не проверяет:
      *  возраст при выдаче подарка сверяет кассир по документу, ключ — на случай проверки при заявке. */
     age_confirmed?: boolean;
+    /** Ответы анкеты: id вопроса → значение. Ключ шлём, только если у формы есть анкета; пропущенные необязательные — не шлём. */
+    answers?: Record<string, string | string[] | number>;
+    /** Режим анкеты, который гость видел на странице (true — «Клуб не увидит ваше имя»). */
+    survey_anonymous?: boolean;
 }
 
 // inventory/reserved — старый ответ сервера: «уже в инвентаре» против «ждёт регистрации»
@@ -197,6 +204,9 @@ export interface SubmitResult {
     captchaKey?: string;
     /** Сколько секунд ждать после жёсткого лимита по IP. */
     retryAfter?: number;
+    /** `error: 'survey_incomplete'`: id вопросов без ответа / с неверным ответом — страница их подсвечивает. */
+    surveyMissing?: string[];
+    surveyBad?: string[];
     /** Подарок прошлой заявки этой формы ещё не забран. */
     prevGiftState?: PrevGiftState;
     /** Под какое правило формы гость не подошёл (только при giftReason = not_eligible). */
@@ -253,6 +263,7 @@ export async function getLandingData(slug: string, variant?: string, link?: stri
         if (!data || data.error || !data.form) return null;
         data.form.ageGate = normalizeAgeGate(data.form.ageGate);
         data.form.page = normalizePage(data.form.page);
+        data.form.survey = normalizeSurvey(data.form.survey);
         data.form.linkUtm = normalizeLinkUtm(data.form.linkUtm);
         if (import.meta.env.DEV) {
             const t = new URLSearchParams(window.location.search).get('dev_page');
@@ -266,6 +277,9 @@ export async function getLandingData(slug: string, variant?: string, link?: stri
 }
 
 // Отправить заявку
+const toIdList = (raw: unknown): string[] | undefined =>
+    Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : undefined;
+
 export async function submitLead(data: LeadSubmission): Promise<SubmitResult> {
     try {
         const res = await callPublicAPI('submit_lead', data);
@@ -284,6 +298,8 @@ export async function submitLead(data: LeadSubmission): Promise<SubmitResult> {
             requireCaptcha: !!(result?.requireCaptcha ?? result?.require_captcha),
             captchaKey: result?.captchaKey || result?.captcha_key,
             retryAfter: Number(result?.retryAfter ?? result?.retry_after) || undefined,
+            surveyMissing: toIdList(result?.surveyMissing),
+            surveyBad: toIdList(result?.surveyBad),
         };
     } catch (e) {
         console.error('submitLead error:', e);

@@ -6,6 +6,7 @@
 //    а если у клуба таких данных нет — «Свободно» и «Цены» показывает примером и говорит об этом плашкой.
 import type { ClubLanding } from './api';
 import { normalizePage, type LandingPageDesign } from './page';
+import { normalizeSurvey } from './survey';
 
 export const IS_PREVIEW = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/__preview';
 
@@ -81,6 +82,8 @@ export function previewLanding(): ClubLanding | null {
             tracking: null,
             linkUtm: null,
             page,
+            // Анкета из черновика мастера — тем же кодом, что и боевая (сетевая форма вопросов не получает).
+            survey: current.form.isNetwork ? null : normalizeSurvey((current.form as { survey?: unknown }).survey),
         },
     };
 }
