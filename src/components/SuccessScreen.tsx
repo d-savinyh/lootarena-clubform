@@ -177,6 +177,8 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
     // аккаунт, а номер в форме может быть чужим. «Зайдите по номеру» верно для обоих.
     const showGift = !!gift && giftStatus !== 'none';
     const claimText = claimConditionText(gift);
+    // Промокод: сам код форма не знает и не показывает — он откроется в приложении (открыл = подарок забран).
+    const isPromo = String(gift?.reward_type || '').toUpperCase() === 'PROMO_CODE';
     const delayHours = claimText ? 0 : giftDelayHours(gift);
     // Повторная отправка в пределах 30 минут: заявка одна, подарок за неё уже решён.
     const repeatedNow = !!duplicate;
@@ -269,6 +271,8 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
                                         <>{claimText}.<br />Проверить можно в приложении <span className="text-white font-bold">Loot Arena</span> — кнопка «Проверить» у подарка.</>
                                     ) : delayHours > 0 ? (
                                         <>Зайдите в <span className="text-white font-bold">Loot Arena</span> по номеру из заявки — подарок уже будет в инвентаре, а забрать его можно через <span className="text-white font-bold">{formatDelay(delayHours)}</span> после заявки.</>
+                                    ) : isPromo ? (
+                                        <>Зайдите в <span className="text-white font-bold">Loot Arena</span> по номеру из заявки — промокод будет ждать в инвентаре, там же откроете код.</>
                                     ) : (
                                         <>Зайдите в <span className="text-white font-bold">Loot Arena</span> по номеру из заявки — подарок будет ждать в инвентаре.</>
                                     )

@@ -23,6 +23,8 @@ const SCENARIOS: Record<string, Scenario> = {
     not_eligible_rule: { gift: GIFT, giftStatus: 'none', giftReason: 'not_eligible', ineligibleBy: 'rule', ineligibleReasons: ['visits_min', 'topups_min'], clubPromoCount: 3 },
     not_eligible_rule_old_server: { gift: GIFT, giftStatus: 'none', giftReason: 'not_eligible', ineligibleBy: 'rule', clubPromoCount: 3 },
     not_eligible_old_server: { gift: GIFT, giftStatus: 'none', giftReason: 'not_eligible' },
+    granted_promo: { gift: { reward_type: 'PROMO_CODE', reward_text: 'Скидка 20% в пиццерии', reward_icon: '🎟️', reward_meta: { promo_pool_id: 'x' }, expires_in_days: '14' }, giftStatus: 'granted', giftReason: 'granted' },
+    promo_empty: { gift: GIFT, giftStatus: 'none', giftReason: 'not_eligible', ineligibleBy: 'rule', ineligibleReasons: ['unavailable'], clubPromoCount: 3 },
     no_gift: { gift: null, giftStatus: 'none', giftReason: 'no_gift', clubPromoCount: 3 },
 };
 

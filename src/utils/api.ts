@@ -98,7 +98,8 @@ export interface GiftClaimCondition {
 }
 
 export interface LeadGift {
-    reward_type: 'BONUSES' | 'MONEY' | 'PRODUCT' | 'MANUAL';
+    /** PROMO_CODE — промокод из набора клуба (ЕРП 01.12.2026): код гость откроет в приложении, на форме кода нет. */
+    reward_type: 'BONUSES' | 'MONEY' | 'PRODUCT' | 'MANUAL' | 'PROMO_CODE';
     reward_text?: string;
     reward_icon?: string;
     reward_meta?: {
