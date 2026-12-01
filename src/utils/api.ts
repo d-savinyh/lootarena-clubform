@@ -91,6 +91,8 @@ export interface LandingClub {
 
 export interface GiftClaimCondition {
     kind?: string;
+    /** Готовое обещание гостю от сервера (clubform_gift_public, этап 2): «Подарок откроется … и будет действовать N дней». */
+    text?: string;
     min_minutes?: number;
     min_minutes_hint?: number;
     wait_days?: number;

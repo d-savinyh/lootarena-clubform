@@ -150,6 +150,9 @@ const formatDelay = (hours: number): string => {
 const claimConditionText = (gift: LeadGift | null | undefined): string | null => {
     const cc = gift?.reward_meta?.claim_condition;
     if (!cc || typeof cc !== 'object') return null;
+    // Этап 2 (01.12.2026): сервер присылает готовое обещание для любого условия (визит, пополнение, покупка, игра)
+    // и свежий порог «Анти-фрода». Старый сервер текста не шлёт — тогда собираем «после визита», как раньше.
+    if (typeof cc.text === 'string' && cc.text.trim()) return cc.text.trim();
     const xRaw = Number(cc.min_minutes ?? cc.min_minutes_hint ?? 30);
     const x = Number.isFinite(xRaw) && xRaw > 0 ? Math.round(xRaw) : 30;
     const nRaw = Number(gift?.expires_in_days);
