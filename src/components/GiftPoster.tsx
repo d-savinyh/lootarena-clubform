@@ -1,4 +1,5 @@
 import type { LeadGift } from '../utils/api';
+import { giftOpensLater } from '../utils/giftTiming';
 import './GiftPoster.css';
 
 /**
@@ -69,7 +70,8 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
     const name = unknown ? 'Зависит от клуба'
         : kind === 'amount' ? (type === 'MONEY' ? 'Деньги на счёт клуба' : 'Бонусы клуба') : title;
     const days = Number(gift.expires_in_days);
-    const when = Number.isFinite(days) && days > 0 ? `действует ${days} дн.` : null;
+    // Подарок «после визита» / «Позже»: срок идёт с открытия, а не с заявки — наклейку не ставим, срок в подписи.
+    const when = Number.isFinite(days) && days > 0 && !giftOpensLater(gift) ? `действует ${days} дн.` : null;
     return (
         // data-ad-area: карточка подарка — часть рекламы, по ней считается площадь надписи о вреде энергетиков.
         <div data-ad-area="gift" className={`cf-gp surface-always-dark animate-fade-in${className ? ` ${className}` : ''}`} style={{ '--club': accent } as React.CSSProperties}>

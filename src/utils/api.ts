@@ -95,6 +95,8 @@ export interface GiftClaimCondition {
     min_minutes_hint?: number;
     wait_days?: number;
     open?: { mode?: 'next_club_day' | 'on_check' | 'after_hours'; hour?: number; hours?: number };
+    /** Готовая фраза для гостя (сервер, `get_landing`): «Подарок откроется на следующий день после первого визита…». */
+    text?: string;
 }
 
 export interface LeadGift {

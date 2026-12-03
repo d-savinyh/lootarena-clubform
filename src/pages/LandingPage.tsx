@@ -13,6 +13,7 @@ import { readClickIds, metrikaClientId } from '../utils/clickIds';
 import { CONSENT_VERSION } from '../utils/consent';
 import { readConfirmedAge, writeConfirmedAge } from '../utils/ageGate';
 import GiftPoster from '../components/GiftPoster';
+import { giftTimingHint } from '../utils/giftTiming';
 import { clubSocialLinks } from '../utils/socialLinks';
 // Превью ЕРП — отдельным чанком: гостю модуль не нужен.
 const IS_PREVIEW = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/__preview';
@@ -486,7 +487,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             accent={landing.form.page?.accent || brandColor}
             currency={selectedClub?.currency || landing.club.currency}
             unknown={giftUnknown}
-            hint={giftUnknown ? 'Выберите клуб — покажем ваш подарок' : null}
+            // Когда подарок можно забрать (после визита от N минут / «Позже») — до заявки, а не только на экране успеха.
+            hint={giftUnknown ? 'Выберите клуб — покажем ваш подарок' : giftTimingHint(gift)}
         />
     ) : null;
 

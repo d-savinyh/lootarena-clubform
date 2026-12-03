@@ -4,6 +4,7 @@ import type { LeadGift, GiftStatus, GiftReason, IneligibleBy, IneligibleReason, 
 import { HEALTH_WARNING_TEXT } from '../utils/ageGate';
 import GiftIcon from './GiftIcon';
 import GiftPoster from './GiftPoster';
+import { plural, giftDelayHours, formatDelay, claimConditionText, giftDelayText } from '../utils/giftTiming';
 
 interface SuccessScreenProps {
     clubName: string;
@@ -112,57 +113,6 @@ const detectStore = (): { url: string; label: string; where: string } | null => 
     if (isIOS) return { url: APP_STORE_URL, label: 'App Store', where: 'success_store_ios' };
     if (/Android/i.test(ua)) return { url: GOOGLE_PLAY_URL, label: 'Google Play', where: 'success_store_android' };
     return null;
-};
-
-const plural = (n: number, one: string, few: string, many: string): string => {
-    const m10 = n % 10;
-    const m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-};
-
-
-/**
- * Отложенная активация (ЕРП, 05.10.2026): клуб может открыть подарок лид-формы не сразу, а через
- * N часов после заявки — ключ `activate_after_hours` в `gift.reward_meta`. Подарок при этом
- * ложится в инвентарь сразу (с замком), и экран обязан сказать, когда его можно будет забрать.
- */
-const giftDelayHours = (gift: LeadGift | null | undefined): number => {
-    const h = Number(gift?.reward_meta?.activate_after_hours);
-    return Number.isFinite(h) && h > 0 ? Math.round(h) : 0;
-};
-
-/** «3 дня» · «12 часов» · «1 день 6 часов». */
-const formatDelay = (hours: number): string => {
-    const days = Math.floor(hours / 24);
-    const rest = hours % 24;
-    return [
-        days > 0 ? `${days} ${plural(days, 'день', 'дня', 'дней')}` : '',
-        rest > 0 ? `${rest} ${plural(rest, 'час', 'часа', 'часов')}` : '',
-    ].filter(Boolean).join(' ');
-};
-
-/**
- * Условие «после первого визита» (ЕРП, 30.11.2026): `reward_meta.claim_condition`. Важнее
- * `activate_after_hours`. Возвращает текст обещания или null, если условия нет.
- */
-const claimConditionText = (gift: LeadGift | null | undefined): string | null => {
-    const cc = gift?.reward_meta?.claim_condition;
-    if (!cc || typeof cc !== 'object') return null;
-    const xRaw = Number(cc.min_minutes ?? cc.min_minutes_hint ?? 30);
-    const x = Number.isFinite(xRaw) && xRaw > 0 ? Math.round(xRaw) : 30;
-    const nRaw = Number(gift?.expires_in_days);
-    const n = Number.isFinite(nRaw) && nRaw > 0 ? Math.round(nRaw) : 0;
-    const visit = `первого визита не меньше ${x} ${plural(x, 'минуты', 'минут', 'минут')}`;
-    const tail = n > 0 ? ` и будет действовать ${n} ${plural(n, 'день', 'дня', 'дней')}` : '';
-    const mode = cc.open?.mode;
-    if (mode === 'on_check') return `Подарок откроется сразу после ${visit}${tail}`;
-    if (mode === 'after_hours') {
-        const h = Math.round(Number(cc.open?.hours));
-        if (Number.isFinite(h) && h > 0) return `Подарок откроется через ${h} ч после ${visit}${tail}`;
-    }
-    return `Подарок откроется на следующий день после ${visit}${tail}`;
 };
 
 const secondaryBtn = 'flex items-center justify-center gap-2 w-full py-4 rounded-2xl glass-light text-white/60 hover:text-white hover:bg-white/8 active:bg-white/12 active:scale-[0.98] transition-all text-sm font-bold';
@@ -284,9 +234,7 @@ const SuccessScreen: React.FC<SuccessScreenProps> = ({ clubName, brandColor, clu
                             clubLogo={clubLogo}
                             accent={brandColor}
                             currency={currency}
-                            hint={delayHours > 0
-                                ? `Откроется через ${formatDelay(delayHours)}${gift!.expires_in_days ? `, потом действует ${gift!.expires_in_days} дн.` : ''}`
-                                : null}
+                            hint={delayHours > 0 ? giftDelayText(gift) : null}
                         />
                         {/* Подробности уже показанной рекламы: надпись обычного размера, без подгонки под 7% —
                             по правилу 7% она стоит в карточке предложения (как окно миссии в приложении). */}
