@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PRIVACY_URL } from '../utils/consent';
 
 // Плашка cookie (ТЗ «Сектора» 04.12.2026, п.7): компактная, снизу, страницу не блокирует. Две кнопки одного размера —
@@ -13,20 +13,25 @@ interface Props {
     onDecline: () => void;
 }
 
+let shownOnce = false;
+
 const CookieBanner: React.FC<Props> = ({ trackers, webvisor, onShown, onAccept, onDecline }) => {
-    const shown = useRef(false);
     // Пока гость вводит номер, плашка не закрывает поле (клавиатура и так съедает пол-экрана).
     const [typing, setTyping] = useState(false);
     useEffect(() => {
-        const on = (e: FocusEvent) => { if (e.target instanceof HTMLInputElement) setTyping(true); };
+        // Прячем только на телефоне и только на полях ввода текста: на компьютере поле в фокусе плашку не закрывает.
+        const on = (e: FocusEvent) => {
+            const t = e.target;
+            if (t instanceof HTMLInputElement && ['tel', 'text', 'email'].includes(t.type) && window.matchMedia('(max-width: 767px)').matches) setTyping(true);
+        };
         const off = () => setTyping(false);
         document.addEventListener('focusin', on);
         document.addEventListener('focusout', off);
         return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off); };
     }, []);
     useEffect(() => {
-        if (shown.current) return;
-        shown.current = true;
+        if (shownOnce) return; // плашка живёт в нескольких ветках страницы и может перемонтироваться — показ считаем один раз
+        shownOnce = true;
         onShown();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

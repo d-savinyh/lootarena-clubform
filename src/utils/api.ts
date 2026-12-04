@@ -386,9 +386,16 @@ export function trackEvent(
 // ── Пиксели рекламных систем: инжект по ID из стандартных шаблонов (не сырой скрипт клуба) ──
 let pixelsInjected = false;
 // Вызывать только после согласия гостя (плашка cookie): без «Принять» счётчики не грузятся. formId — для целей Метрики.
-export function injectPixels(t?: ClubLanding['form']['tracking'], formId?: string): void {
-    if (!t || pixelsInjected || typeof document === 'undefined') return;
+export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: string, allowWebvisor = true): void {
+    if (!t0 || pixelsInjected || typeof document === 'undefined') return;
     pixelsInjected = true;
+    // ID счётчиков приходят с сервера: подставляем только значения ожидаемого вида (иначе — счётчика нет).
+    const okId = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : undefined);
+    const t = {
+        ...t0,
+        metrika: okId(t0.metrika, /^\d{4,12}$/), top_mail: okId(t0.top_mail, /^\d{4,12}$/), vk_pixel: okId(t0.vk_pixel, /^[A-Za-z0-9_-]{3,40}$/),
+        meta: okId(t0.meta, /^\d{8,20}$/), gtag: okId(t0.gtag, /^[A-Za-z0-9-]{4,30}$/),
+    };
     const w = window as any;
     const addScript = (src: string) => { const s = document.createElement('script'); s.async = true; s.src = src; document.head.appendChild(s); };
     // Яндекс.Метрика
@@ -396,7 +403,7 @@ export function injectPixels(t?: ClubLanding['form']['tracking'], formId?: strin
         w.ym = w.ym || function () { (w.ym.a = w.ym.a || []).push(arguments); };
         w.ym.l = Date.now();
         addScript('https://mc.yandex.ru/metrika/tag.js');
-        try { w.ym(Number(t.metrika), 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: t.webvisor === true }); } catch { /* noop */ }
+        try { w.ym(Number(t.metrika), 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: allowWebvisor && t.webvisor === true }); } catch { /* noop */ }
         enableGoals(Number(t.metrika), formId || '');
         // Вызов встаёт в очередь заглушки ym и отработает, когда загрузится tag.js.
         rememberMetrikaClientId(Number(t.metrika));

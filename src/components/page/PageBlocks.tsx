@@ -414,7 +414,7 @@ const PromoText: React.FC<{ id: string; text: string; open: boolean; onExpandabl
         measure();
         if (typeof ResizeObserver === 'undefined') return;
         const ro = new ResizeObserver(measure);
-        ro.observe(el);
+        ro.observe(el.firstElementChild || el);
         return () => ro.disconnect();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [text]);
@@ -444,7 +444,7 @@ export const PromosBlock: React.FC<{ promos: PagePromo[]; onEvent?: Track }> = (
                     <div style={{ padding: 20, display: 'flex', flexDirection: 'column' }}>
                         <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{p.title}</h3>
                         {p.text && (
-                            <div style={{ marginTop: 8 }} onClick={expandable[i] ? () => toggle(i) : undefined}>
+                            <div style={{ marginTop: 8 }} onClick={expandable[i] ? (e) => { if (!(e.target as HTMLElement).closest('a')) toggle(i); } : undefined}>
                                 <PromoText id={`lf-promo-${i}`} text={p.text} open={open === i}
                                     onExpandable={(v) => setExpandable((s) => (s[i] === v ? s : { ...s, [i]: v }))} />
                             </div>

@@ -8,7 +8,7 @@ import AgeGateScreen from '../components/AgeGateScreen';
 // Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен.
 const PageLanding = lazy(() => import('../components/page/PageLanding'));
 import CookieBanner from '../components/CookieBanner';
-import { readCookieChoice, writeCookieChoice, type CookieChoice } from '../utils/cookieConsent';
+import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import { getLandingData, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
@@ -164,7 +164,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     trackView(data.form.id, viewUtm, v, rawUtm);
                     // Пиксели рекламных систем (по ID) + поведенческое событие просмотра
                     // Счётчики рекламных систем — только с согласия: «Принять» сохранено раньше или нажато на плашке ниже.
-                    if (readCookieChoice() === 'accept') injectPixels(data.form.tracking, data.form.id);
+                    if (readCookieChoice() === 'accept') injectPixels(data.form.tracking, data.form.id, readCookieWebvisorSeen());
                     trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
                     // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
                 } else {
@@ -415,7 +415,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             webvisor={landing.form.tracking?.webvisor === true}
             onShown={() => track('cookie_shown')}
             onAccept={() => {
-                writeCookieChoice('accept');
+                writeCookieChoice('accept', landing.form.tracking?.webvisor === true);
                 setCookieChoice('accept');
                 track('cookie_accept');
                 injectPixels(landing.form.tracking, landing.form.id);
@@ -673,6 +673,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             {/* Футер */}
                             <footer className="pt-4 text-center">
                                 {socialRow}
+                                <button type="button" onClick={resetCookieChoice} className="mb-1 text-[11px] text-white/25 underline">Настроить cookie</button>
                                 <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/10">
                                     <span>Powered by</span>
                                     <span className="font-bold text-white/20">Loot Arena</span>
@@ -775,6 +776,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 {/* Футер */}
                 <footer className="py-6 text-center">
                     {socialRow}
+                    <button type="button" onClick={resetCookieChoice} className="mb-1 text-[11px] text-white/25 underline">Настроить cookie</button>
                     <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/10">
                         <span>Powered by</span>
                         <span className="font-bold text-white/20">Loot Arena</span>

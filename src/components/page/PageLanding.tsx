@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { resetCookieChoice } from '../../utils/cookieConsent';
 import type { ClubLanding } from '../../utils/api';
 import { clubSocialLinks } from '../../utils/socialLinks';
 import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
@@ -301,7 +302,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         </div>
     );
     const footer = (
-        <footer style={{ padding: '24px 0 8px', textAlign: 'center' }} className="lf-label">Страница клуба на Loot Arena</footer>
+        <footer style={{ padding: '24px 0 8px', textAlign: 'center' }} className="lf-label">Страница клуба на Loot Arena<br /><button type="button" onClick={resetCookieChoice} style={{ background: 'none', border: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: 12, marginTop: 4 }}>Настроить cookie</button></footer>
     );
 
     // Тема документа «Плитка» на всю страницу: «Светлая» — светлые токены, «Ночь»/«Фото» — тёмные (brand.css).

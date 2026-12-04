@@ -11,12 +11,23 @@ export function readCookieChoice(): CookieChoice | null {
     try {
         const raw = localStorage.getItem(KEY);
         if (!raw) return null;
-        const v = JSON.parse(raw) as { choice?: unknown; at?: unknown };
+        const v = JSON.parse(raw) as { choice?: unknown; at?: unknown; wv?: unknown };
         if ((v.choice === 'accept' || v.choice === 'decline') && typeof v.at === 'number' && Date.now() - v.at < TTL_MS) return v.choice;
     } catch { /* нет localStorage или мусор — спросим заново */ }
     return null;
 }
 
-export function writeCookieChoice(choice: CookieChoice): void {
-    try { localStorage.setItem(KEY, JSON.stringify({ choice, at: Date.now() })); } catch { /* нет localStorage — выбор живёт до перезагрузки */ }
+/** Видел ли гость, соглашаясь, что визит записывается (вебвизор). Старая запись без флага — не видел. */
+export function readCookieWebvisorSeen(): boolean {
+    try { return (JSON.parse(localStorage.getItem(KEY) || '{}') as { wv?: unknown }).wv === true; } catch { return false; }
+}
+
+/** Отзыв согласия: забываем выбор и перезагружаем страницу — загруженные счётчики иначе не выгрузить. */
+export function resetCookieChoice(): void {
+    try { localStorage.removeItem(KEY); } catch { /* noop */ }
+    try { window.location.reload(); } catch { /* noop */ }
+}
+
+export function writeCookieChoice(choice: CookieChoice, webvisorSeen = false): void {
+    try { localStorage.setItem(KEY, JSON.stringify({ choice, at: Date.now(), wv: webvisorSeen })); } catch { /* нет localStorage — выбор живёт до перезагрузки */ }
 }
