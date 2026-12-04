@@ -5,7 +5,17 @@
 export const pageDevFixture = (theme: string) => ({
     theme,
     accent: '#F2B118',
-    blocks: ['free', 'prices', 'gallery', 'video', 'map', 'social', 'clubs'],
+    blocks: ['promos', 'free', 'prices', 'gallery', 'video', 'map', 'social', 'clubs'],
+    // ТЗ «Сектора» 04.12.2026: `?dev_actions=0` — без кнопок, `?dev_menu=0` — без меню, `?dev_form=bottom` — форма внизу.
+    actions: new URLSearchParams(window.location.search).get('dev_actions') === '0' ? null
+        : { book: { url: 'https://example.com/book' }, contact: { url: 'tel:+78005553535' } },
+    menu: new URLSearchParams(window.location.search).get('dev_menu') !== '0',
+    formAt: new URLSearchParams(window.location.search).get('dev_form') || 'top',
+    promos: [
+        { id: 'p1', title: 'Ночной пакет −30 %', text: 'С 00:00 до 08:00 весь зал со скидкой 30 %.\nДействует в будни, для всех зон кроме VIP.\n\n**Условия:**\n— бронь не нужна\n— скидка не суммируется с другими акциями\n— пакет на 10 часов, остаток не переносится', image: 'https://s3.lootarena.ru/uploads/images/2026/06/1782469908456_c41nkc_full.webp' },
+        { id: 'p2', title: 'Студентам — час в подарок', text: 'По студенческому билету.', image: null },
+        { id: 'p3', title: 'Приведи друга', text: 'Приведите друга, который ещё не играл у нас: вам обоим по 200 бонусов на счёт.\nБонусы приходят после первого визита друга и действуют 14 дней.\nНа одного гостя — не больше пяти друзей в месяц.', image: null },
+    ],
     // `?dev_gift=big|badge|none`, `?dev_social=accent|#RRGGBB` — настройки вида 23.11.2026.
     giftIcon: new URLSearchParams(window.location.search).get('dev_gift') || 'big',
     socialColor: new URLSearchParams(window.location.search).get('dev_social') || null,

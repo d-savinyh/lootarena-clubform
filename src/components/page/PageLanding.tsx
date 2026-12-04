@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ClubLanding } from '../../utils/api';
 import { clubSocialLinks } from '../../utils/socialLinks';
-import type { LandingPageDesign, PageBlockType } from '../../utils/page';
-import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, SocialBlock, VideoBlock } from './PageBlocks';
+import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
+import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, PromosBlock, SocialBlock, VideoBlock } from './PageBlocks';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
 // Логика заявки, возраста, сетевой формы и экрана успеха остаётся в LandingPage — сюда приходят готовые
@@ -24,7 +24,35 @@ interface Props {
     /** Сетевая форма до выбора филиала: адреса и соцсетей ещё нет. */
     hideClubDetails: boolean;
     onEvent: Track;
+    /** В форме есть подарок: подпись раздела «Подарок» и кнопки «Забрать подарок». */
+    hasGift: boolean;
+    /** Экран успеха открыт: нижняя панель кнопок на нём не нужна. */
+    successOpen: boolean;
 }
+
+const SECTION_LABELS: Record<PageBlockType, string> = {
+    free: 'Свободно сейчас', prices: 'Цены', promos: 'Акции', gallery: 'Галерея', video: 'Видео',
+    map: 'Карта и адрес', social: 'Соцсети', clubs: 'Наши клубы',
+};
+
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+};
+
+/** «Забронировать» (акцентная) и «Связаться» (стеклянная): подписи фиксированные, ссылку проверили сервер и страница. */
+const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track }> = ({ actions, onEvent }) => {
+    const link = (a: { url: string }, label: string, cls: string, ev: string) => (
+        <a className={`lf-btn ${cls}`} href={a.url} onClick={() => onEvent(ev)}
+            {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{label}</a>
+    );
+    return (
+        <>
+            {actions.book && link(actions.book, 'Забронировать', 'lf-btn--accent', 'page_book_click')}
+            {actions.contact && link(actions.contact, 'Связаться', 'lf-btn--glass', 'page_contact_click')}
+        </>
+    );
+};
 
 const hoursText = (wh: unknown): string | null => {
     if (!wh) return null;
@@ -43,7 +71,7 @@ const onAccent = (hex: string) => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? 'var(--brand-on-green)' : 'var(--brand-paper)';
 };
 
-const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop, offer, clubPicker, giftCard, form, error, hideClubDetails, onEvent }) => {
+const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop, offer, clubPicker, giftCard, form, error, hideClubDetails, onEvent, hasGift, successOpen }) => {
     const theme = page.theme;
     const hours = hideClubDetails ? null : hoursText(club.workingHours);
     const address = hideClubDetails ? null : club.address;
@@ -56,6 +84,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const block = (type: PageBlockType): React.ReactNode => {
         switch (type) {
             case 'free': return page.free ? <FreeNowBlock key={type} free={page.free} compact={theme === 'photo' || isDesktop} showSpecs={page.freeSpecs} /> : null;
+            case 'promos': return page.promos ? <PromosBlock key={type} promos={page.promos} onEvent={onEvent} /> : null;
             case 'prices': return page.prices ? <PricesBlock key={type} prices={page.prices} currency={club.currency} onEvent={onEvent} /> : null;
             case 'gallery': return page.gallery.length ? <GalleryBlock key={type} images={page.gallery} theme={theme} desktop={isDesktop} onEvent={onEvent} /> : null;
             case 'video': return page.video ? <VideoBlock key={type} video={page.video} fallbackPoster={page.gallery[0] || cover || undefined} onEvent={onEvent} /> : null;
@@ -67,7 +96,146 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             default: return null;
         }
     };
-    const blocks = page.blocks.map(block).filter(Boolean);
+    const blockList = page.blocks.map((type) => ({ type, node: block(type) })).filter((b) => b.node);
+    const formAtBottom = page.formAt === 'bottom';
+    const formLabel = hasGift ? 'Подарок' : 'Заявка';
+
+    // Разделы страницы по порядку: из них собираются меню и отслеживание «дошёл до блока».
+    const sections = useMemo(() => {
+        const list = blockList.map((b) => ({ id: `lf-sec-${b.type}`, key: b.type as string, label: SECTION_LABELS[b.type] }));
+        const formSec = { id: 'lf-sec-form', key: 'form', label: formLabel };
+        return formAtBottom ? [...list, formSec] : [formSec, ...list];
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [blockList.map((b) => b.type).join(','), formAtBottom, formLabel]);
+
+    const blocks = blockList.map((b) => (
+        <div key={b.type} id={`lf-sec-${b.type}`} data-lf-sec={b.type} className="lf-sec">{b.node}</div>
+    ));
+    const formSection = (
+        <div id="lf-sec-form" data-lf-sec="form" className="lf-sec" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {giftCard}
+            {form}
+            {error}
+        </div>
+    );
+
+    const actions = page.actions;
+    const hasBar = page.menu;
+    const barH = hasBar ? 56 : 0;
+    // Нижняя панель — только телефон; на компьютере те же кнопки в верхней полосе (с меню) или рядом с оффером.
+    const bottomBar = !!actions && !isDesktop;
+    const [typing, setTyping] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [activeSec, setActiveSec] = useState<string | null>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
+    const seenRef = useRef(new Set<string>());
+    const evRef = useRef(onEvent);
+    evRef.current = onEvent;
+    const barVisible = bottomBar && !typing && !successOpen;
+
+    // Панель прячется, пока в фокусе поле формы (клавиатура закрывает пол-экрана).
+    useEffect(() => {
+        if (!bottomBar) return;
+        const isField = (el: EventTarget | null) => el instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+        const on = (e: FocusEvent) => { if (isField(e.target)) setTyping(true); };
+        const off = () => setTyping(false);
+        document.addEventListener('focusin', on);
+        document.addEventListener('focusout', off);
+        return () => { document.removeEventListener('focusin', on); document.removeEventListener('focusout', off); };
+    }, [bottomBar]);
+
+    // Высота панели нужна плашке cookie (встаёт над ней) — через переменную документа.
+    useEffect(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--lf-actions-h', barVisible ? '72px' : '0px');
+        return () => { root.style.removeProperty('--lf-actions-h'); };
+    }, [barVisible]);
+
+    // «Дошёл до блока»: блок виден не меньше чем наполовину (или занимает полэкрана, если сам выше экрана) — один раз за загрузку.
+    useEffect(() => {
+        if (typeof IntersectionObserver === 'undefined') return;
+        const seen = seenRef.current;
+        const io = new IntersectionObserver((entries) => {
+            for (const e of entries) {
+                const key = (e.target as HTMLElement).dataset.lfSec;
+                if (!key || seen.has(key) || !e.isIntersecting) continue;
+                if (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= window.innerHeight * 0.5) {
+                    seen.add(key);
+                    io.unobserve(e.target);
+                    evRef.current('block_view', { block: key });
+                }
+            }
+        }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+        rootRef.current?.querySelectorAll('[data-lf-sec]').forEach((el) => io.observe(el));
+        return () => io.disconnect();
+    }, [sections, isDesktop]);
+
+    // Меню: текущий раздел — тот, чей верх ближе всего к нижнему краю полосы (но уже не ниже неё).
+    useEffect(() => {
+        if (!page.menu) return;
+        let raf = 0;
+        const calc = () => {
+            raf = 0;
+            let best: string | null = null;
+            let bestTop = -Infinity;
+            for (const s of sections) {
+                const el = document.getElementById(s.id);
+                const top = el ? el.getBoundingClientRect().top : Infinity;
+                if (top <= barH + 24 && top > bestTop) { best = s.id; bestTop = top; }
+            }
+            setActiveSec(best);
+        };
+        const onScroll = () => { if (!raf) raf = requestAnimationFrame(calc); };
+        calc();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+    }, [page.menu, sections, barH]);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenuOpen(false); toggleRef.current?.focus(); } };
+        const onDown = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.('.lf-topbar')) setMenuOpen(false); };
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('mousedown', onDown);
+        return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
+    }, [menuOpen]);
+
+    const topBar = hasBar ? (
+        <header className="lf-topbar" style={page.theme === 'photo' ? { marginBottom: -barH } : undefined}>
+            <div className="lf-topbar-in">
+                {club.avatarUrl && <img src={club.avatarUrl} alt="" style={{ width: 32, height: 32, objectFit: 'contain', flexShrink: 0, borderRadius: 8 }} />}
+                <span className="lf-topbar-name">{club.name}</span>
+                {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} />}
+                <button ref={toggleRef} type="button" className="lf-btn lf-burger" aria-label="Разделы страницы" aria-expanded={menuOpen} aria-controls="lf-menu"
+                    onClick={() => { setMenuOpen((v) => { if (!v) onEvent('page_menu_open'); return !v; }); }}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+                    </svg>
+                </button>
+            </div>
+            {menuOpen && (
+                <nav id="lf-menu" className="lf-menu" aria-label="Разделы страницы" style={{ right: 'max(var(--brand-space-4), calc((100vw - 1200px) / 2 + var(--brand-space-4)))' }}>
+                    {sections.map((s) => (
+                        <button key={s.id} type="button" aria-current={activeSec === s.id}
+                            onClick={() => { onEvent('page_menu_jump', { to: s.key }); setMenuOpen(false); scrollToSection(s.id); }}>
+                            {s.label}
+                        </button>
+                    ))}
+                </nav>
+            )}
+        </header>
+    ) : null;
+
+    // Без меню на компьютере кнопки стоят рядом с оффером; на телефоне их держит нижняя панель.
+    const actionsRow = actions && isDesktop && !hasBar
+        ? <div className="lf-actions-row"><ActionButtons actions={actions} onEvent={onEvent} /></div> : null;
+    const jumpButton = formAtBottom && !isDesktop ? (
+        <button type="button" className="lf-btn lf-btn--accent" style={{ width: '100%', height: 52 }}
+            onClick={() => { onEvent('page_jump_form'); scrollToSection('lf-sec-form'); }}>
+            {hasGift ? 'Забрать подарок' : 'Оставить заявку'}
+        </button>
+    ) : null;
 
     const logo = (size: number) => club.avatarUrl ? (
         <img src={club.avatarUrl} alt={`Логотип ${club.name}`} style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0, borderRadius: size > 48 ? 16 : 12 }} />
@@ -116,11 +284,11 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         <div style={{ position: 'relative', height: isDesktop ? 460 : '58vh', minHeight: isDesktop ? undefined : 340, overflow: 'hidden', background: 'var(--lf-surface)' }}>
             {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '30% center' }} />}
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(175deg, color-mix(in srgb, var(--brand-night) 55%, transparent) 0%, color-mix(in srgb, var(--brand-night) 5%, transparent) 24%, color-mix(in srgb, var(--brand-night) 25%, transparent) 45%, color-mix(in srgb, var(--brand-night) 100%, transparent) 100%)' }} />
-            <div style={{ position: 'absolute', top: 20, left: 16, right: 16, maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--brand-on-photo)' }}>
+            {!hasBar && <div style={{ position: 'absolute', top: 20, left: 16, right: 16, maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--brand-on-photo)' }}>
                 {logo(40)}
                 <div style={{ flexGrow: 1, fontSize: 15, fontWeight: 700 }}>{club.name}</div>
                 {hours && <span style={{ height: 28, padding: '0 12px', borderRadius: 999, background: 'var(--brand-surface-glass)', display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{hours === 'Открыто круглосуточно' ? '24/7' : hours}</span>}
-            </div>
+            </div>}
         </div>
     );
 
@@ -128,9 +296,8 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {offer}
             {clubPicker}
-            {giftCard}
-            {form}
-            {error}
+            {jumpButton}
+            {!formAtBottom && formSection}
         </div>
     );
     const footer = (
@@ -143,14 +310,21 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const style = {
         '--lf-accent': accent,
         '--lf-on-accent': onAccent(accent),
+        '--lf-bar-h': `${barH}px`,
+        ...(barVisible || bottomBar ? { paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' } : {}),
     } as React.CSSProperties;
+
+    const actionsBar = bottomBar && actions && !successOpen ? (
+        <div className="lf-actions-bar" style={typing ? { display: 'none' } : undefined}><ActionButtons actions={actions} onEvent={onEvent} /></div>
+    ) : null;
 
     // ── Компьютер: слева — шапка, оффер и выбор филиала; справа сразу подарок и номер телефона
     // (заявка — на первом экране), ниже — блоки страницы. Без липких колонок: высота оффера у клубов
     // разная, и липкая колонка выше экрана прятала бы свой низ. ──
     if (isDesktop) {
         return (
-            <div className={pageClass} data-theme={theme} style={style}>
+            <div ref={rootRef} className={pageClass} data-theme={theme} style={style}>
+                {topBar}
                 {theme === 'photo' && photoHero}
                 <div style={{
                     maxWidth: 1200, margin: theme === 'photo' ? '-200px auto 0' : '0 auto', padding: '32px 32px 40px', position: 'relative',
@@ -161,12 +335,12 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                         {theme === 'light' && lightHeader}
                         {offer}
                         {clubPicker}
+                        {actionsRow}
+                        {formAtBottom && blocks.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>{blocks}</div>}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        {giftCard}
-                        {form}
-                        {error}
-                        {blocks}
+                        {formSection}
+                        {!formAtBottom && blocks}
                         {footer}
                     </div>
                 </div>
@@ -176,15 +350,18 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
 
     // ── Телефон: одна колонка, первым экраном — шапка, оффер и номер телефона. ──
     return (
-        <div className={pageClass} data-theme={theme} style={style}>
+        <div ref={rootRef} className={pageClass} data-theme={theme} style={style}>
+            {topBar}
             {theme === 'photo' && photoHero}
             <div style={{ maxWidth: 480, margin: theme === 'photo' ? '-140px auto 0' : '0 auto', padding: '16px 16px 32px', position: 'relative', display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {theme === 'night' && nightHeader}
                 {theme === 'light' && lightHeader}
                 {main}
                 {blocks.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>{blocks}</div>}
+                {formAtBottom && <div style={{ marginTop: 16 }}>{formSection}</div>}
                 {footer}
             </div>
+            {actionsBar}
         </div>
     );
 };

@@ -7,6 +7,8 @@ import SuccessScreen from '../components/SuccessScreen';
 import AgeGateScreen from '../components/AgeGateScreen';
 // Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен.
 const PageLanding = lazy(() => import('../components/page/PageLanding'));
+import CookieBanner from '../components/CookieBanner';
+import { readCookieChoice, writeCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import { getLandingData, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
@@ -58,6 +60,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    // Плашка cookie: выбор гостя (la_cookie_v1, 180 дней); null — не отвечал, счётчики в этот визит не грузим.
+    const [cookieChoice, setCookieChoice] = useState<CookieChoice | null>(() => readCookieChoice());
     const [submitted, setSubmitted] = useState(false);
     const [giftStatus, setGiftStatus] = useState<GiftStatus>();
     const [giftReason, setGiftReason] = useState<GiftReason>();
@@ -159,7 +163,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     }
                     trackView(data.form.id, viewUtm, v, rawUtm);
                     // Пиксели рекламных систем (по ID) + поведенческое событие просмотра
-                    injectPixels(data.form.tracking);
+                    // Счётчики рекламных систем — только с согласия: «Принять» сохранено раньше или нажато на плашке ниже.
+                    if (readCookieChoice() === 'accept') injectPixels(data.form.tracking, data.form.id);
                     trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
                     // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
                 } else {
@@ -285,7 +290,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 variant,
                 // ClientID берём в момент отправки: счётчик к этому времени уже загрузился и поставил cookie.
                 click_ids: (() => {
-                    const cid = landing.form.tracking?.metrika ? metrikaClientId() : undefined;
+                    // ClientID Метрики уходит с заявкой только после «Принять»: старая cookie отказавшегося на наш сервер не едет.
+                    const cid = landing.form.tracking?.metrika && cookieChoice === 'accept' ? metrikaClientId() : undefined;
                     const ids = cid ? { ...clickIds, _ym_cid: cid } : clickIds;
                     return Object.keys(ids).length ? ids : undefined;
                 })(),
@@ -402,6 +408,22 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     const clean = (v?: string) => v && v !== 'none' ? v : undefined;
     const track = (type: string, meta: Record<string, any> = {}) => trackEvent(landing.form.id, type, meta, { variant, utm });
 
+    // Плашка cookie (ТЗ «Сектора» п.7): все формы, первый визит и спустя 180 дней. Страницу не блокирует.
+    const cookieBanner = !ageLocked && !showSuccess && !IS_PREVIEW && cookieChoice === null ? (
+        <CookieBanner
+            trackers={[landing.form.tracking?.metrika && 'Яндекс Метрика', (landing.form.tracking?.vk_pixel || landing.form.tracking?.top_mail) && 'VK Пиксель', landing.form.tracking?.meta && 'Meta', landing.form.tracking?.gtag && 'Google'].filter(Boolean) as string[]}
+            webvisor={landing.form.tracking?.webvisor === true}
+            onShown={() => track('cookie_shown')}
+            onAccept={() => {
+                writeCookieChoice('accept');
+                setCookieChoice('accept');
+                track('cookie_accept');
+                injectPixels(landing.form.tracking, landing.form.id);
+            }}
+            onDecline={() => { writeCookieChoice('decline'); setCookieChoice('decline'); track('cookie_decline'); }}
+        />
+    ) : null;
+
     // ── Вопрос о возрасте (форма с энергетиком или безалкогольным пивом) ──
     // Предложение, подарок и форма до ответа «Да» не рендерятся вовсе. «Нет» — текст без формы.
     if (ageGate && ageLocked) {
@@ -511,6 +533,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     isDesktop={isDesktop}
                     hideClubDetails={needClub}
                     onEvent={track}
+                    hasGift={!!gift}
+                    successOpen={showSuccess}
                     offer={
                         <OfferCard
                             title={landing.form.offerTitle}
@@ -543,6 +567,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             onBlocked={focusClubPicker}
                             clubName={club.name}
                             isDesktop={isDesktop}
+                            autoFocus={!(page.actions && !isDesktop) && page.formAt !== 'bottom'}
                         />
                     }
                     error={error ? (
@@ -552,6 +577,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     ) : null}
                 />
                 </Suspense>
+                {cookieBanner}
                 {showSuccess && (
                     <SuccessScreen
                         clubName={club.name}
@@ -656,6 +682,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     </div>
                 </div>
 
+                {cookieBanner}
                 {/* Экран успеха */}
                 {showSuccess && (
                     <SuccessScreen
@@ -755,6 +782,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 </footer>
             </div>
 
+            {cookieBanner}
             {/* Экран успеха */}
             {showSuccess && (
                 <SuccessScreen

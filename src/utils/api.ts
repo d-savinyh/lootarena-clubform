@@ -1,6 +1,7 @@
 // API для ClubForm — вызовы к публичному webhook n8n
 import { normalizeAgeGate, type LeadAgeGate } from './ageGate';
 import { rememberMetrikaClientId } from './clickIds';
+import { enableGoals, goalFor, reachGoal } from './goals';
 export type { LeadAgeGate } from './ageGate';
 import { normalizePage, type LandingPageDesign } from './page';
 
@@ -38,7 +39,7 @@ export interface ClubLanding {
         variant?: 'A' | 'B';
         coverImage?: string | null;
         ctaText?: string | null;
-        tracking?: { metrika?: string; vk_pixel?: string; top_mail?: string; meta?: string; gtag?: string } | null;
+        tracking?: { metrika?: string; vk_pixel?: string; top_mail?: string; meta?: string; gtag?: string; webvisor?: boolean } | null;
         /** Сетевая форма: одна ссылка на несколько филиалов, филиал выбирает гость. */
         isNetwork?: boolean;
         clubs?: LandingClub[] | null;
@@ -356,6 +357,9 @@ export function trackEvent(
     useBeacon = false,
 ): void {
     if (!formId || DEV_OFFLINE || IS_PREVIEW_PAGE) return;
+    // Цель Метрики на то же событие (если счётчик подключён с согласия гостя) — см. goals.ts.
+    const goal = goalFor(eventType, meta);
+    if (goal) reachGoal(goal.id, goal.once, goal.params);
     const body = JSON.stringify({
         form_id: formId,
         event_type: eventType,
@@ -381,7 +385,8 @@ export function trackEvent(
 
 // ── Пиксели рекламных систем: инжект по ID из стандартных шаблонов (не сырой скрипт клуба) ──
 let pixelsInjected = false;
-export function injectPixels(t?: ClubLanding['form']['tracking']): void {
+// Вызывать только после согласия гостя (плашка cookie): без «Принять» счётчики не грузятся. formId — для целей Метрики.
+export function injectPixels(t?: ClubLanding['form']['tracking'], formId?: string): void {
     if (!t || pixelsInjected || typeof document === 'undefined') return;
     pixelsInjected = true;
     const w = window as any;
@@ -391,7 +396,8 @@ export function injectPixels(t?: ClubLanding['form']['tracking']): void {
         w.ym = w.ym || function () { (w.ym.a = w.ym.a || []).push(arguments); };
         w.ym.l = Date.now();
         addScript('https://mc.yandex.ru/metrika/tag.js');
-        try { w.ym(Number(t.metrika), 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: false }); } catch { /* noop */ }
+        try { w.ym(Number(t.metrika), 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: t.webvisor === true }); } catch { /* noop */ }
+        enableGoals(Number(t.metrika), formId || '');
         // Вызов встаёт в очередь заглушки ym и отработает, когда загрузится tag.js.
         rememberMetrikaClientId(Number(t.metrika));
     }

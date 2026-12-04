@@ -4,7 +4,13 @@
 // рисуется прежним видом.
 
 export type PageTheme = 'night' | 'photo' | 'light';
-export type PageBlockType = 'free' | 'prices' | 'gallery' | 'video' | 'map' | 'social' | 'clubs';
+export type PageBlockType = 'free' | 'prices' | 'promos' | 'gallery' | 'video' | 'map' | 'social' | 'clubs';
+/** Где форма телефона: наверху (по умолчанию) или внизу страницы — гость сначала читает о клубе. */
+export type FormAt = 'top' | 'bottom';
+/** Карточка блока «Акции»: только факты клуба простым текстом, картинка — наш S3. */
+export interface PagePromo { id: string; title: string; text: string; image: string | null }
+/** Кнопка «Забронировать» / «Связаться»: подпись фиксированная, ссылка проверена сервером и ещё раз здесь. */
+export interface PageActions { book: { url: string } | null; contact: { url: string } | null }
 /** Значок подарка над заголовком оффера: крупный (как было) / маленький на плашке-бейдже / без значка. */
 export type GiftIconMode = 'big' | 'badge' | 'none';
 export type OfferTextSize = 'm' | 'l';
@@ -35,6 +41,11 @@ export interface LandingPageDesign {
     prices: PagePrice[] | null;
     map: { lat: number; lng: number } | null;
     clubs: PageClub[] | null;
+    promos: PagePromo[] | null;
+    actions: PageActions | null;
+    /** Меню-«бургер» в липкой верхней полосе. */
+    menu: boolean;
+    formAt: FormAt;
     giftIcon: GiftIconMode;
     /** null — нейтральные кнопки соцсетей; 'accent' — цвет кнопки страницы; '#RRGGBB' — свой цвет. */
     socialColor: string | null;
@@ -46,7 +57,10 @@ export interface LandingPageDesign {
 }
 
 const THEMES: PageTheme[] = ['night', 'photo', 'light'];
-const BLOCKS: PageBlockType[] = ['free', 'prices', 'gallery', 'video', 'map', 'social', 'clubs'];
+const BLOCKS: PageBlockType[] = ['free', 'prices', 'promos', 'gallery', 'video', 'map', 'social', 'clubs'];
+// Ссылка кнопки: https без пробелов и служебных символов или tel:+7… (всё остальное — кнопки нет).
+const ACTION_URL_RE = /^https:\/\/[^\s<>"']{4,500}$/;
+const ACTION_TEL_RE = /^tel:\+?[0-9]{10,15}$/;
 const GIFT_ICONS: GiftIconMode[] = ['big', 'badge', 'none'];
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const SPEC_KEYS = ['cpu', 'gpu', 'ram', 'monitor', 'note'] as const;
@@ -99,6 +113,21 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         })
         .filter((c: PageClub) => c.name)
         .slice(0, 40);
+    const promos: PagePromo[] = (Array.isArray(p.promos) ? p.promos : [])
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
+        .map((x: any, i: number): PagePromo => ({
+            id: `p${i + 1}`,
+            title: str(x?.title, 60).trim(),
+            text: str(x?.text, 600).trim(),
+            image: typeof x?.image === 'string' && S3_RE.test(x.image) ? x.image : null,
+        }))
+        .filter((x: PagePromo) => x.title)
+        .slice(0, 6);
+    const actionUrl = (a: unknown): { url: string } | null => {
+        const u = a && typeof a === 'object' ? (a as { url?: unknown }).url : null;
+        return typeof u === 'string' && (ACTION_URL_RE.test(u) || ACTION_TEL_RE.test(u)) ? { url: u } : null;
+    };
+    const book = actionUrl(p.actions?.book), contact = actionUrl(p.actions?.contact);
     const lat = num(p.map?.lat), lng = num(p.map?.lng);
     const map = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 
@@ -112,6 +141,10 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         prices: prices.length ? prices : null,
         map,
         clubs: clubs.length > 1 ? clubs : null,
+        promos: promos.length ? promos : null,
+        actions: book || contact ? { book, contact } : null,
+        menu: p.menu === true,
+        formAt: p.formAt === 'bottom' ? 'bottom' : 'top',
         giftIcon: GIFT_ICONS.includes(p.giftIcon) ? p.giftIcon : 'big',
         socialColor: p.socialColor === 'accent' || (typeof p.socialColor === 'string' && HEX_RE.test(p.socialColor)) ? p.socialColor : null,
         freeSpecs: p.freeSpecs === true,

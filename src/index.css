@@ -386,3 +386,59 @@
   border-bottom: 1px solid var(--brand-line); font: 500 var(--brand-type-label-size) / 1.3 var(--brand-font-sans);
 }
 .lf-preview-note b { color: var(--brand-ink); font-weight: 700; }
+
+/* ══ Страница 2.0 — ТЗ «Сектора» 04.12.2026: липкая полоса с меню, нижняя панель кнопок, «Акции», плашка cookie ══ */
+.lf-sec { scroll-margin-top: calc(var(--lf-bar-h, 0px) + var(--brand-space-3)); }
+.lf-topbar {
+  position: sticky; top: 0; z-index: 30; height: var(--lf-bar-h);
+  background: var(--brand-surface-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--lf-line);
+}
+.lf-topbar-in { max-width: 1200px; height: 100%; margin: 0 auto; padding: 0 var(--brand-space-4); display: flex; align-items: center; gap: var(--brand-space-3); }
+.lf-topbar-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-topbar .lf-btn { height: 40px; padding: 0 var(--brand-space-4); font-size: 14px; }
+.lf-burger { width: 44px; height: 44px; padding: 0; flex-shrink: 0; }
+.lf-menu {
+  position: absolute; top: calc(100% + var(--brand-space-2)); right: var(--brand-space-4); min-width: 220px; max-width: calc(100vw - 32px);
+  padding: var(--brand-space-2); display: flex; flex-direction: column; gap: 2px;
+  background: var(--lf-surface); border: 1px solid var(--lf-line); border-radius: var(--brand-radius-inner);
+  animation: fade-in var(--brand-dur-fast) var(--brand-ease-out) both;
+}
+.lf-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--brand-space-3); width: 100%; min-height: 44px; padding: 0 var(--brand-space-3);
+  border: 0; border-radius: var(--brand-radius-button-s); background: transparent; color: var(--lf-ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.lf-menu button:hover { background: var(--lf-raised); }
+.lf-menu button[aria-current='true'] { background: var(--lf-raised); color: var(--brand-green-ink); }
+.lf-actions-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; display: flex; gap: var(--brand-space-2); justify-content: center;
+  padding: var(--brand-space-3) var(--brand-space-4) calc(var(--brand-space-3) + env(safe-area-inset-bottom));
+  background: var(--brand-surface-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--lf-line);
+}
+.lf-actions-bar .lf-btn { flex: 1 1 0; max-width: 240px; height: 48px; }
+/* Одна кнопка — на всю ширину панели. */
+.lf-actions-bar .lf-btn:only-child { max-width: none; }
+.lf-actions-row { display: flex; gap: var(--brand-space-2); flex-wrap: wrap; }
+.lf-actions-row .lf-btn { flex: 1 1 0; min-width: 140px; }
+.lf-btn--glass { background: var(--brand-surface-glass); border: 1px solid var(--lf-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.lf-promo { overflow: hidden; }
+.lf-promo-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--lf-raised); }
+.lf-promo-text { overflow: hidden; line-height: 22px; font-size: 15px; transition: height var(--brand-dur-fast) var(--brand-ease-out); }
+.lf-promo-text.is-clamped { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.lf-promo-more { margin-top: var(--brand-space-2); padding: 0; border: 0; background: none; color: var(--brand-green-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 32px; }
+.lf-cookie {
+  position: fixed; left: var(--brand-space-3); right: var(--brand-space-3); z-index: 45; margin: 0 auto; max-width: 520px;
+  bottom: calc(var(--lf-actions-h, 0px) + var(--brand-space-3) + env(safe-area-inset-bottom));
+  padding: var(--brand-space-4); display: flex; flex-direction: column; gap: var(--brand-space-3);
+  background: var(--brand-surface); color: var(--brand-ink); border: 1px solid var(--brand-line); border-radius: var(--brand-radius-inner);
+  font-size: 14px; line-height: 1.4; animation: fade-in-up var(--brand-dur-base) var(--brand-ease-out) both;
+}
+.lf-cookie a { color: var(--brand-green-ink); font-weight: 600; text-decoration: underline; }
+.lf-cookie-btns { display: flex; gap: var(--brand-space-2); }
+.lf-cookie-btns button {
+  flex: 1 1 0; height: 44px; border-radius: var(--brand-radius-button-m); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--brand-line); background: var(--brand-surface-raised); color: var(--brand-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-promo-text, .lf-menu, .lf-cookie { transition: none; animation: none; }
+}

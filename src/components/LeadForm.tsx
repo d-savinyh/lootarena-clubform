@@ -33,9 +33,11 @@ interface LeadFormProps {
     operator?: LandingOperator | null;
     /** Зарубежные счётчики формы — называем их в тексте согласия. */
     foreignTrackers?: ForeignTracker[];
+    /** Автофокус на телефон (по умолчанию да). Выключен, когда форма внизу страницы или есть нижняя панель кнопок: фокус прокрутил бы страницу к форме и спрятал панель. */
+    autoFocus?: boolean;
 }
 
-const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers }) => {
+const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, autoFocus = true }) => {
     const [consentOpen, setConsentOpen] = useState(false);
     const fmt = getPhoneFormat(currency);
     const [phone, setPhone] = useState('');
@@ -125,11 +127,12 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                     placeholder={fmt.placeholder}
                     required
                     // В превью ЕРП (/__preview) без автофокуса: фрейм иначе прокручивает страницу к полю и забирает фокус у мастера.
-                    autoFocus={!IS_PREVIEW}
+                    autoFocus={!IS_PREVIEW && autoFocus}
                     value={phone}
                     onChange={handlePhoneChange}
                     onFocus={handlePhoneFocus}
-                    className={inputClass(!!error)}
+                    // Вебвизор Метрики: ввод не записывается, значение в записи скрыто звёздочками (ТЗ «Сектора» п.6) — всегда, не только при включённом вебвизоре.
+                    className={`${inputClass(!!error)} ym-disable-keys ym-hide-content`}
                 />
                 {(error || submitError) && <p className="text-xs text-red-400 mt-2 text-center">{error || submitError}</p>}
 
@@ -143,6 +146,7 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                         type="text"
                         tabIndex={-1}
                         autoComplete="off"
+                        className="ym-disable-keys ym-hide-content"
                         value={hp}
                         onChange={(e) => setHp(e.target.value)}
                     />

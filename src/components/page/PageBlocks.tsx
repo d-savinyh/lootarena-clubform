@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import type { LandingPageDesign, PageClub, PageTheme } from '../../utils/page';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import RichText from '../RichText';
+import type { LandingPageDesign, PageClub, PagePromo, PageTheme } from '../../utils/page';
 import { formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
 
@@ -327,7 +328,7 @@ export const SocialBlock: React.FC<{ links: SocialLink[]; tone?: { bg: string; f
         {links.map((l) => (
             <a key={l.label} className={`lf-btn${tone ? ' lf-btn--accent' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer"
                 style={{ minWidth: 0 }}
-                onClick={() => onEvent?.('app_redirect_click', { social: l.label })}>
+                onClick={() => onEvent?.('page_social_click', { net: l.kind })}>
                 <SocialIcon kind={l.kind} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
             </a>
@@ -393,6 +394,69 @@ export const ClubsBlock: React.FC<{ clubs: PageClub[]; onEvent?: Track }> = ({ c
                     );
                 })}
             </div>
+        </section>
+    );
+};
+
+
+// ─── Акции ────────────────────────────────────────────────────────────────────
+// ТЗ «Сектора» 04.12.2026: «предложения видно без нажатия» — заголовок и первые две строки условий открыты,
+// нажатие раскрывает текст на месте (открыта одна карточка). Только факты клуба, простой текст (RichText).
+const PROMO_LINE = 22;
+
+const PromoText: React.FC<{ id: string; text: string; open: boolean; onExpandable: (v: boolean) => void }> = ({ id, text, open, onExpandable }) => {
+    const ref = useRef<HTMLDivElement>(null);
+    const [full, setFull] = useState(0);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const measure = () => { const h = el.scrollHeight; setFull(h); onExpandable(h > PROMO_LINE * 2 + 2); };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [text]);
+    const expandable = full > PROMO_LINE * 2 + 2;
+    return (
+        <div id={id} ref={ref} className={`lf-promo-text${expandable && !open ? ' is-clamped' : ''}`}
+            style={{ height: full && expandable && !open ? PROMO_LINE * 2 : full || undefined }}>
+            <RichText text={text} />
+        </div>
+    );
+};
+
+export const PromosBlock: React.FC<{ promos: PagePromo[]; onEvent?: Track }> = ({ promos, onEvent }) => {
+    const [open, setOpen] = useState<number | null>(null);
+    const [expandable, setExpandable] = useState<Record<number, boolean>>({});
+    const toggle = (i: number) => {
+        const next = open === i ? null : i;
+        setOpen(next);
+        if (next !== null) onEvent?.('page_promo_open', { i, title: promos[i].title });
+    };
+    return (
+        <section aria-labelledby="lf-promos-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <h2 id="lf-promos-h" className="lf-h2" style={{ padding: '0 4px' }}>Акции</h2>
+            {promos.map((p, i) => (
+                <article key={p.id} className="lf-card lf-promo">
+                    {p.image && <img className="lf-promo-img" src={p.image} alt="" loading="lazy" decoding="async" />}
+                    <div style={{ padding: 20, display: 'flex', flexDirection: 'column' }}>
+                        <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{p.title}</h3>
+                        {p.text && (
+                            <div style={{ marginTop: 8 }} onClick={expandable[i] ? () => toggle(i) : undefined}>
+                                <PromoText id={`lf-promo-${i}`} text={p.text} open={open === i}
+                                    onExpandable={(v) => setExpandable((s) => (s[i] === v ? s : { ...s, [i]: v }))} />
+                            </div>
+                        )}
+                        {p.text && expandable[i] && (
+                            <button type="button" className="lf-promo-more" aria-expanded={open === i} aria-controls={`lf-promo-${i}`} onClick={() => toggle(i)}>
+                                {open === i ? 'Свернуть' : 'Читать полностью'}
+                            </button>
+                        )}
+                    </div>
+                </article>
+            ))}
         </section>
     );
 };
