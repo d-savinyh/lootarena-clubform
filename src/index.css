@@ -444,6 +444,7 @@
 /* Значок подарка справа от «Связаться»: квадрат во всю высоту кнопки; раз в 7 с — короткое покачивание (первые ~9 % цикла). */
 .lf-gift-btn { flex: 0 0 auto; width: 48px; padding: 0; color: var(--lf-accent); animation: lf-gift-nudge 7s ease-in-out 3s infinite; transform-origin: 50% 80%; }
 .lf-topbar .lf-gift-btn { width: 40px; }
+.lf-page[data-theme='light'] .lf-gift-btn { color: var(--lf-ink); }
 @keyframes lf-gift-nudge {
   0%, 12%, 100% { transform: rotate(0) scale(1); }
   2% { transform: rotate(-12deg) scale(1.08); }
