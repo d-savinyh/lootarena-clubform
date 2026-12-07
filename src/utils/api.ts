@@ -88,6 +88,10 @@ export interface LandingClub {
     gift?: LeadGift | null;
     /** Юрлицо филиала — оператор ПДн, если гость оставляет заявку в этот филиал. */
     operator?: LandingOperator | null;
+    /** Соцсети филиала из его карточки (07.12.2026, только ответ page_v 2). */
+    socialLinks?: ClubLanding['club']['socialLinks'] | null;
+    /** «Свободно сейчас» одной цифрой для экрана выбора клуба; null — касса молчит или клуб выключил блок. */
+    free?: { total: number; available: number } | null;
 }
 
 export interface GiftClaimCondition {
@@ -248,15 +252,26 @@ function normalizeLinkUtm(v: unknown): LinkUtm | null {
     return out.source ? out : null;
 }
 
-export async function getLandingData(slug: string, variant?: string, link?: string): Promise<ClubLanding | null> {
+/** Свободно у филиала: только целые числа в разумных пределах, иначе цифры на экране выбора нет. */
+function normalizeClubExtra(c: LandingClub): LandingClub {
+    const f = c?.free as { total?: unknown; available?: unknown } | null | undefined;
+    const t = Number(f?.total), a = Number(f?.available);
+    const free = Number.isInteger(t) && Number.isInteger(a) && t > 0 && t < 10000 && a >= 0 && a <= t ? { total: t, available: a } : null;
+    return { ...c, free, socialLinks: c?.socialLinks && typeof c.socialLinks === 'object' ? c.socialLinks : null };
+}
+
+// page_v 2 (07.12.2026): страница собирается из профиля клуба; у сетевой формы с `club` — по выбранному гостем клубу
+// (живые блоки, схема зала, карта этого клуба). Клуб сервер берёт только из списка клубов формы.
+export async function getLandingData(slug: string, variant?: string, link?: string, club?: string): Promise<ClubLanding | null> {
     try {
-        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, ...(link ? { link } : {}) });
+        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, page_v: 2, ...(link ? { link } : {}), ...(club ? { club } : {}) });
         // n8n может вернуть массив или объект
         const data = Array.isArray(res) ? res[0] : res;
         if (!data || data.error || !data.form) return null;
         data.form.ageGate = normalizeAgeGate(data.form.ageGate);
         data.form.page = normalizePage(data.form.page);
         data.form.linkUtm = normalizeLinkUtm(data.form.linkUtm);
+        if (Array.isArray(data.form.clubs)) data.form.clubs = data.form.clubs.map(normalizeClubExtra);
         if (import.meta.env.DEV) {
             const t = new URLSearchParams(window.location.search).get('dev_page');
             if (t) data.form.page = normalizePage((await import('./pageDevFixture')).pageDevFixture(t));

@@ -15,8 +15,8 @@ export const pageDevFixture = (theme: string) => ({
     menu: new URLSearchParams(window.location.search).get('dev_menu') !== '0',
     formAt: new URLSearchParams(window.location.search).get('dev_form') || 'top',
     promos: [
-        { id: 'p1', title: 'Ночной пакет −30 %', text: 'С 00:00 до 08:00 весь зал со скидкой 30 %.\nДействует в будни, для всех зон кроме VIP.\n\n**Условия:**\n— бронь не нужна\n— скидка не суммируется с другими акциями\n— пакет на 10 часов, остаток не переносится', image: 'https://s3.lootarena.ru/uploads/images/2026/06/1782469908456_c41nkc_full.webp' },
-        { id: 'p2', title: 'Студентам — час в подарок', text: 'По студенческому билету.', image: null },
+        { id: 'p1', title: 'Ночной пакет −30 %', buttons: [{ label: 'Хочу ночь', url: 'https://example.com/night' }], text: 'С 00:00 до 08:00 весь зал со скидкой 30 %.\nДействует в будни, для всех зон кроме VIP.\n\n**Условия:**\n— бронь не нужна\n— скидка не суммируется с другими акциями\n— пакет на 10 часов, остаток не переносится', image: 'https://s3.lootarena.ru/uploads/images/2026/06/1782469908456_c41nkc_full.webp' },
+        { id: 'p2', title: 'Студентам — час в подарок', text: 'По студенческому билету.', image: null, buttons: [{ label: 'Забронировать', url: 'https://example.com/book' }, { label: 'Позвонить', url: 'tel:+78005553535' }] },
         { id: 'p3', title: 'Приведи друга', text: 'Приведите друга, который ещё не играл у нас: вам обоим по 200 бонусов на счёт.\nБонусы приходят после первого визита друга и действуют 14 дней.\nНа одного гостя — не больше пяти друзей в месяц.', image: null },
     ],
     // `?dev_gift=big|badge|none`, `?dev_social=accent|#RRGGBB` — настройки вида 23.11.2026.
@@ -101,8 +101,14 @@ export const devOfflineAnswer = (action: string): unknown => {
                 coverImage: null,
                 ctaText: null,
                 tracking: null,
-                isNetwork: false,
-                clubs: null,
+                // `?dev_net=1` — сетевая форма (экран выбора клуба, «Сменить клуб»), клубы «Сектора» 07.12.2026.
+                isNetwork: new URLSearchParams(window.location.search).get('dev_net') === '1',
+                clubs: new URLSearchParams(window.location.search).get('dev_net') === '1' ? [
+                    { id: '11111111-1111-4111-8111-111111111111', name: 'Сектор Баляева', city: 'Владивосток', address: 'Баляева 35', lat: 43.129921, lng: 131.938213, currency: 'RUB', free: { total: 60, available: 17 }, gift: null, operator: { name: 'ООО «Пример»', taxLabel: 'ИНН', taxId: '7800000000', address: null } },
+                    { id: '22222222-2222-4222-8222-222222222222', name: 'Сектор БАМ', city: 'Владивосток', address: 'Металлургическая 7', lat: 43.15528, lng: 131.919572, currency: 'RUB', free: { total: 34, available: 0 }, gift: null },
+                    { id: '33333333-3333-4333-8333-333333333333', name: 'Сектор Острякова — самый длинный адрес клуба сети для проверки переноса', city: 'Владивосток', address: 'Острякова 5А, второй этаж, вход со двора', lat: 43.130438, lng: 131.899776, currency: 'RUB', free: null, gift: null },
+                    { id: '44444444-4444-4444-8444-444444444444', name: 'Сектор Артем', city: 'Артем', address: 'Кирова 1', lat: 43.352722, lng: 132.17245, currency: 'RUB', free: null, gift: null },
+                ] : null,
                 ageGate: null,
                 page: null,
                 linkUtm: null,

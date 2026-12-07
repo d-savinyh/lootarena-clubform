@@ -8,7 +8,16 @@ export type PageBlockType = 'free' | 'prices' | 'promos' | 'gallery' | 'video' |
 /** Где форма телефона: наверху (по умолчанию) или внизу страницы — гость сначала читает о клубе. */
 export type FormAt = 'top' | 'bottom';
 /** Карточка блока «Акции»: только факты клуба простым текстом, картинка — наш S3. */
-export interface PagePromo { id: string; title: string; text: string; image: string | null }
+export interface PagePromo {
+    id: string; title: string; text: string; image: string | null;
+    /** 07.12.2026 профиль клуба: видео акции (наш S3, загружено клубом сети) и до двух кнопок «подпись + ссылка». */
+    video: string | null;
+    buttons: { label: string; url: string }[];
+}
+/** Видео профиля клуба: до 8, первое — то же, что `video`. */
+export interface PageVideo { url: string; poster: string | null; title: string | null }
+/** Соцсети профиля клуба (https); пусто — страница берёт соцсети карточки клуба. */
+export interface PageSocials { vk?: string; telegram?: string; instagram?: string; website?: string }
 /** Кнопка «Забронировать» / «Связаться»: подпись фиксированная, ссылка проверена сервером и ещё раз здесь. */
 export interface PageActions { book: { url: string } | null; contact: { url: string } | null }
 /** Значок подарка над заголовком оффера: крупный (как было) / маленький на плашке-бейдже / без значка. */
@@ -83,6 +92,10 @@ export interface LandingPageDesign {
     textAlign: OfferTextAlign;
     /** 2–4 преимущества под шапкой (07.12.2026). */
     perks: PagePerk[];
+    /** Профиль клуба (07.12.2026): все видео, соцсети профиля, признак «данные из профиля». */
+    videos: PageVideo[];
+    socials: PageSocials | null;
+    profile: boolean;
 }
 
 const THEMES: PageTheme[] = ['night', 'photo', 'light'];
@@ -113,7 +126,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         .filter((b: unknown): b is PageBlockType => BLOCKS.includes(b as PageBlockType));
     const gallery = (Array.isArray(p.gallery) ? p.gallery : [])
         .filter((u: unknown): u is string => typeof u === 'string' && S3_RE.test(u))
-        .slice(0, 12);
+        .slice(0, 20);
     const video = p.video && typeof p.video.url === 'string' && S3_RE.test(p.video.url)
         ? { url: p.video.url, poster: typeof p.video.poster === 'string' && S3_RE.test(p.video.poster) ? p.video.poster : null }
         : null;
@@ -149,9 +162,27 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
             title: str(x?.title, 60).trim(),
             text: str(x?.text, 600).trim(),
             image: typeof x?.image === 'string' && S3_RE.test(x.image) ? x.image : null,
+            video: typeof x?.video === 'string' && S3_RE.test(x.video) ? x.video : null,
+            buttons: (Array.isArray(x?.buttons) ? x.buttons : [])
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
+                .map((b: any) => ({ label: str(b?.label, 24).trim(), url: typeof b?.url === 'string' ? b.url.trim() : '' }))
+                .filter((b: { label: string; url: string }) => b.label && (ACTION_URL_RE.test(b.url) || ACTION_TEL_RE.test(b.url)))
+                .slice(0, 2),
         }))
         .filter((x: PagePromo) => x.title)
-        .slice(0, 6);
+        .slice(0, 16);
+    const videos: PageVideo[] = (Array.isArray(p.videos) ? p.videos : [])
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
+        .map((v: any): PageVideo => ({ url: typeof v?.url === 'string' ? v.url : '', poster: typeof v?.poster === 'string' && S3_RE.test(v.poster) ? v.poster : null, title: str(v?.title, 60).trim() || null }))
+        .filter((v: PageVideo) => S3_RE.test(v.url))
+        .slice(0, 8);
+    const socials: PageSocials = {};
+    if (p.socials && typeof p.socials === 'object') {
+        for (const k of ['vk', 'telegram', 'instagram', 'website'] as const) {
+            const u = p.socials[k];
+            if (typeof u === 'string' && ACTION_URL_RE.test(u)) socials[k] = u;
+        }
+    }
     const actionUrl = (a: unknown): { url: string } | null => {
         const u = a && typeof a === 'object' ? (a as { url?: unknown }).url : null;
         return typeof u === 'string' && (ACTION_URL_RE.test(u) || ACTION_TEL_RE.test(u)) ? { url: u } : null;
@@ -187,6 +218,9 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         textSize: p.textSize === 'l' ? 'l' : 'm',
         textAlign: p.textAlign === 'center' ? 'center' : 'left',
         perks,
+        videos: videos.length ? videos : (video ? [{ url: video.url, poster: video.poster, title: null }] : []),
+        socials: Object.keys(socials).length ? socials : null,
+        profile: p.profile === true,
     };
 }
 

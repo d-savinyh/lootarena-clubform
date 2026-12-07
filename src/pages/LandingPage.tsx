@@ -7,8 +7,11 @@ import SuccessScreen from '../components/SuccessScreen';
 import AgeGateScreen from '../components/AgeGateScreen';
 // Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен.
 const PageLanding = lazy(() => import('../components/page/PageLanding'));
+const ClubSelectScreen = lazy(() => import('../components/page/ClubSelectScreen'));
 import CookieBanner from '../components/CookieBanner';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
+import type { LandingPageDesign } from '../utils/page';
+import { onAccent as onAccentColor } from '../utils/onAccent';
 import { getLandingData, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
@@ -83,6 +86,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // Сетевая форма: филиал выбирает ГОСТЬ, и до выбора мы не знаем ни адреса, ни маски
     // телефона (валюта филиала), ни номинала подарка — поэтому выбор стоит ПЕРЕД контактами.
     const [selectedClub, setSelectedClub] = useState<LandingClub | null>(null);
+    // 07.12.2026 профиль клуба: страница сетевой формы по выбранному клубу (get_landing с club) — по id клуба.
+    // undefined — ещё грузится, null — не пришла (страница остаётся сетевой, без живых блоков).
+    const [clubPages, setClubPages] = useState<Record<string, LandingPageDesign | null>>({});
     // Подсветка блока выбора, когда гость жмёт «Забрать», не выбрав филиал.
     const [clubHighlight, setClubHighlight] = useState(false);
     // Форма с энергетиком или безалкогольным пивом: до ответа «Да» показываем только вопрос о возрасте.
@@ -154,8 +160,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     // перезагрузку страницы (иначе возврат «назад» стирает шаг и путает).
                     const nc = data.form.clubs || null;
                     if (data.form.isNetwork && nc && nc.length) {
-                        let restored: LandingClub | null = null;
-                        try {
+                        // Ссылка с клубом (?club=<id>) пропускает экран выбора; чужой id просто не найдётся.
+                        const fromUrl = params.get('club');
+                        let restored: LandingClub | null = fromUrl ? nc.find(c => c.id === fromUrl.toLowerCase()) || null : null;
+                        if (!restored) try {
                             const saved = sessionStorage.getItem(`cf_club_${slug}`);
                             restored = saved ? nc.find(c => c.id === saved) || null : null;
                         } catch { /* нет sessionStorage */ }
@@ -178,6 +186,20 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         };
         load();
     }, [slug]);
+
+    // Сетевая форма с новым видом: выбран клуб, а его страницы ещё нет — берём get_landing с этим клубом
+    // (сервер проверит, что клуб есть в списке формы). Вариант A/B — тот же, что у первого ответа.
+    const netPageClubId = landing?.form.isNetwork && landing.form.page && selectedClub ? selectedClub.id : null;
+    useEffect(() => {
+        if (!netPageClubId || netPageClubId in clubPages) return;
+        let cancelled = false;
+        void getLandingData(slug, landing?.form.variant, link, netPageClubId).then((d) => {
+            if (cancelled) return;
+            setClubPages((m) => ({ ...m, [netPageClubId]: d?.form.page ?? null }));
+        });
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- грузим один раз на клуб; landing/link не меняются после загрузки
+    }, [netPageClubId]);
 
     // Вопрос о возрасте открыт, пока подтверждённый возраст меньше нужного форме.
     const ageGate = landing?.form.ageGate || null;
@@ -398,6 +420,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             currency: selectedClub.currency || landing.club.currency,
             // Оператор данных — юрлицо ВЫБРАННОГО филиала, а не сети.
             operator: selectedClub.operator ?? null,
+            // Соцсети карточки выбранного клуба (07.12.2026); профиль клуба страница возьмёт из page.socials.
+            socialLinks: selectedClub.socialLinks ?? undefined,
         }
         : landing.club;
     // Зарубежные счётчики называем в тексте согласия (российским клубам сервер их не отдаёт).
@@ -519,7 +543,32 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // ══════════════════════════════════════════════
     // Клуб выбрал вид страницы в ЕРП (offer_config.page). Заявка, возраст, сетевая форма и экран успеха —
     // те же, что ниже; меняется только раскладка и оформление. Без page — прежний вид.
-    const page = landing.form.page || null;
+    // Сетевая форма: после выбора клуба — страница этого клуба (профиль, свободно, схема зала, цены, карта); не пришла —
+    // сетевая страница формы. До выбора — экран выбора клуба (в превью ЕРП его нет: там смотрят вид страницы).
+    const netPageLoading = !!netPageClubId && !(netPageClubId in clubPages);
+    const page = (netPageClubId ? clubPages[netPageClubId] : null) || landing.form.page || null;
+    if (page && netClubs && netClubs.length > 1 && !IS_PREVIEW && (!selectedClub || netPageLoading)) {
+        const accentSel = page.accent || brandColor;
+        return (
+            <>
+                <Suspense fallback={<div className={`min-h-screen ${page.theme === 'light' ? 'surface-always-light' : 'surface-always-dark'}`} style={{ background: 'var(--brand-night)' }} />}>
+                    <ClubSelectScreen
+                        clubs={netClubs}
+                        networkName={landing.club.name}
+                        logoUrl={landing.club.avatarUrl}
+                        theme={page.theme}
+                        accent={accentSel}
+                        onAccent={onAccentColor(accentSel)}
+                        isDesktop={isDesktop}
+                        loadingId={netPageLoading ? selectedClub?.id ?? null : null}
+                        onSelect={handleSelectClub}
+                        onEvent={track}
+                    />
+                </Suspense>
+                {cookieBanner}
+            </>
+        );
+    }
     if (page) {
         const accent = page.accent || brandColor;
         return (
@@ -532,6 +581,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     coverUrl={coverUrl}
                     isDesktop={isDesktop}
                     hideClubDetails={needClub}
+                    onChangeClub={netClubs && netClubs.length > 1 && selectedClub && !IS_PREVIEW ? () => {
+                        setSelectedClub(null);
+                        try { sessionStorage.removeItem(`cf_club_${slug}`); } catch { /* нет sessionStorage */ }
+                        window.scrollTo({ top: 0 });
+                    } : null}
                     onEvent={track}
                     hasGift={!!gift}
                     successOpen={showSuccess}
@@ -551,7 +605,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             pageMode
                         />
                     }
-                    clubPicker={clubPicker}
+                    clubPicker={netClubs && netClubs.length > 1 && !IS_PREVIEW ? null : clubPicker}
                     giftCard={giftCard}
                     form={
                         <LeadForm

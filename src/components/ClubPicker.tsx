@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { LandingClub } from '../utils/api';
+import { distanceKm } from '../utils/geo';
 
 interface Props {
     clubs: LandingClub[];
@@ -11,17 +12,6 @@ interface Props {
     highlight?: boolean;
     onEvent?: (type: string, meta?: Record<string, any>) => void;
 }
-
-/** Расстояние по прямой, км. Нужна не точность, а порядок «какой ближе». */
-const distanceKm = (aLat: number, aLng: number, bLat: number, bLng: number) => {
-    const R = 6371;
-    const dLat = ((bLat - aLat) * Math.PI) / 180;
-    const dLng = ((bLng - aLng) * Math.PI) / 180;
-    const la1 = (aLat * Math.PI) / 180;
-    const la2 = (bLat * Math.PI) / 180;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(h));
-};
 
 const giftLabel = (c: LandingClub) =>
     c.gift?.reward_text || (c.gift?.reward_meta?.bonus_amount ? `${c.gift.reward_meta.bonus_amount} бонусов` : null);

@@ -477,3 +477,80 @@
   .lf-gift-btn { animation: none; }
   .lf-promo-text, .lf-menu, .lf-cookie { transition: none; animation: none; }
 }
+
+/* ── 07.12.2026 профиль клуба: экран выбора клуба сетевой формы ── */
+.lf-pick { margin: 0 auto; padding: var(--brand-space-5) var(--brand-space-4) var(--brand-space-6); display: flex; flex-direction: column; gap: var(--brand-space-4); }
+.lf-pick-head { display: flex; align-items: center; gap: var(--brand-space-3); }
+.lf-pick-logo { width: 40px; height: 40px; object-fit: contain; border-radius: 12px; flex-shrink: 0; }
+.lf-pick-net { font-size: 15px; font-weight: 700; }
+.lf-pick-title { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.lf-pick-geo { flex-shrink: 0; min-height: 40px; padding: 0 var(--brand-space-3); border: 1px solid var(--lf-line); border-radius: var(--brand-radius-pill); background: none; color: var(--lf-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lf-pick-geo:disabled { opacity: .5; cursor: default; }
+.lf-pick-club {
+  display: flex; align-items: center; gap: var(--brand-space-3); width: 100%; padding: var(--brand-space-4) var(--brand-space-4) var(--brand-space-4) 20px;
+  text-align: left; color: var(--lf-ink); font: inherit; cursor: pointer; border-radius: var(--brand-radius-inner);
+  transition: background var(--brand-dur-fast) var(--brand-ease-out), transform var(--brand-dur-fast) var(--brand-ease-out);
+}
+.lf-pick-club:hover:not(:disabled) { background: var(--lf-raised); }
+.lf-pick-club:active:not(:disabled) { transform: scale(.985); }
+.lf-pick-club:disabled { cursor: default; }
+.lf-pick-club:disabled:not([aria-busy]) .lf-pick-go svg { opacity: .35; }
+.lf-pick-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--brand-space-2); font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.lf-pick-near { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: var(--brand-radius-pill); background: color-mix(in srgb, var(--lf-accent) 18%, transparent); color: var(--lf-ink); }
+.lf-pick-place { font-size: 14px; color: var(--lf-muted); line-height: 1.3; }
+.lf-pick-free { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lf-pick-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lf-free); }
+.lf-page[data-theme='light'] .lf-pick-dot { background: var(--brand-green-ink); }
+.lf-pick-gift { font-size: 13px; font-weight: 600; color: var(--lf-muted); }
+.lf-pick-go { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--lf-raised); color: var(--lf-ink); }
+.lf-pick-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--lf-ink) 25%, transparent); border-top-color: var(--lf-ink); animation: lf-spin .8s linear infinite; }
+@keyframes lf-spin { to { transform: rotate(360deg); } }
+/* «Сменить клуб» в шапке страницы сетевой формы */
+.lf-club-switch { align-self: flex-start; margin-top: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--brand-radius-pill); background: var(--brand-surface-glass); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.lf-page[data-theme='light'] .lf-club-switch { background: var(--lf-raised); }
+
+/* ── Акции историями: лента ── */
+.lf-stories { gap: var(--brand-space-3); padding: 2px 4px 4px; margin: 0 -4px; }
+.lf-story {
+  position: relative; width: 136px; aspect-ratio: 9 / 15; border-radius: var(--brand-radius-inner); overflow: hidden; border: 1px solid var(--lf-line);
+  background: var(--lf-raised); padding: 0; cursor: pointer; color: var(--brand-on-photo); text-align: left; font: inherit;
+  transition: transform var(--brand-dur-fast) var(--brand-ease-out);
+}
+.lf-story:active { transform: scale(.97); }
+@media (min-width: 768px) { .lf-story { width: 168px; } }
+.lf-story-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.lf-story-media--text { background: linear-gradient(160deg, color-mix(in srgb, var(--lf-accent) 55%, var(--brand-night)), var(--brand-night)); }
+.lf-story-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, var(--brand-scrim-photo) 72%, var(--brand-scrim-cut) 100%); }
+.lf-story-title { position: absolute; left: 12px; right: 12px; bottom: 12px; font-size: 14px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.lf-story-play { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-scrim-photo); color: var(--brand-on-photo); }
+
+/* ── Акции историями: на весь экран ── */
+.lf-story-viewer { position: fixed; inset: 0; z-index: 9000; background: var(--brand-night); display: flex; justify-content: center; animation: lf-story-in var(--brand-dur-sheet) var(--brand-ease-out); }
+@keyframes lf-story-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.lf-story-frame { position: relative; width: 100%; max-width: 480px; height: 100%; overflow: hidden; color: var(--brand-on-photo); }
+@media (min-width: 768px) { .lf-story-frame { height: calc(100% - 48px); margin: 24px 0; border-radius: var(--brand-radius-card); } }
+.lf-story-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: var(--brand-night); }
+video.lf-story-full { object-fit: contain; }
+.lf-story-full.lf-story-media--text { background: linear-gradient(160deg, color-mix(in srgb, var(--lf-accent) 55%, var(--brand-night)), var(--brand-night)); }
+.lf-story-tap { position: absolute; inset: 0; z-index: 1; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.lf-story-top { position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: calc(env(safe-area-inset-top) + 10px) 12px 24px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(180deg, var(--brand-scrim-photo), transparent); pointer-events: none; }
+.lf-story-top button { pointer-events: auto; }
+.lf-story-bars { display: flex; gap: 4px; }
+.lf-story-bar { flex: 1; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--brand-on-photo) 30%, transparent); }
+.lf-story-fill { display: block; height: 100%; background: var(--brand-on-photo); transform-origin: left center; }
+.lf-story-fill--run { transform: scaleX(0); animation-name: lf-story-run; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes lf-story-run { to { transform: scaleX(1); } }
+.lf-story-icon { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand-scrim-photo); color: var(--brand-on-photo); cursor: pointer; }
+.lf-story-bottom { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 64px 20px calc(env(safe-area-inset-bottom) + 20px); display: flex; flex-direction: column; gap: 10px; background: linear-gradient(180deg, transparent, var(--brand-scrim-photo) 30%, var(--brand-scrim-cut)); }
+.lf-story-h { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.lf-story-text { cursor: pointer; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; max-height: 66px; overflow: hidden; color: color-mix(in srgb, var(--brand-on-photo) 88%, transparent); -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.lf-story-text.is-open { max-height: 40vh; overflow-y: auto; -webkit-mask-image: none; mask-image: none; }
+.lf-story-text:focus-visible { outline: 2px solid var(--brand-on-photo); outline-offset: 4px; border-radius: 4px; }
+.lf-story-btns { display: grid; gap: 8px; margin-top: 6px; }
+.lf-story-btns[data-n='2'] { grid-template-columns: 1fr 1fr; }
+.lf-story-btns .lf-btn { height: 52px; width: 100%; color: var(--brand-on-photo); }
+.lf-story-btns .lf-btn--accent { color: var(--lf-on-accent); }
+@media (prefers-reduced-motion: reduce) {
+  .lf-story-viewer, .lf-pick-spin { animation: none; }
+  .lf-story, .lf-pick-club { transition: none; }
+}

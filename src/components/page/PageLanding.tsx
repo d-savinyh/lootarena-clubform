@@ -3,7 +3,9 @@ import { resetCookieChoice } from '../../utils/cookieConsent';
 import type { ClubLanding } from '../../utils/api';
 import { clubSocialLinks } from '../../utils/socialLinks';
 import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
-import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, PromosBlock, SocialBlock, SocialIcon, VideoBlock } from './PageBlocks';
+import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, SocialBlock, SocialIcon, VideoBlock } from './PageBlocks';
+import { PromoStories } from './PromoStories';
+import { onAccent } from '../../utils/onAccent';
 import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
@@ -30,6 +32,8 @@ interface Props {
     hasGift: boolean;
     /** Экран успеха открыт: нижняя панель кнопок на нём не нужна. */
     successOpen: boolean;
+    /** Сетевая форма после выбора клуба: «Сменить клуб» в шапке (07.12.2026). */
+    onChangeClub?: (() => void) | null;
 }
 
 const SECTION_LABELS: Record<PageBlockType, string> = {
@@ -92,19 +96,12 @@ const hoursText = (wh: unknown): string | null => {
     return first?.open && first?.close ? `${first.open} — ${first.close}` : null;
 };
 
-/** Тёмный текст на светлом акценте, белый — на тёмном (кнопка и наклейки читаются при любом цвете клуба). */
-const onAccent = (hex: string) => {
-    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-    if (!m) return 'var(--brand-on-green)';
-    const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? 'var(--brand-on-green)' : 'var(--brand-paper)';
-};
-
-const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop, offer, clubPicker, giftCard, form, error, hideClubDetails, onEvent, hasGift, successOpen }) => {
+const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop, offer, clubPicker, giftCard, form, error, hideClubDetails, onEvent, hasGift, successOpen, onChangeClub }) => {
     const theme = page.theme;
     const hours = hideClubDetails ? null : hoursText(club.workingHours);
     const address = hideClubDetails ? null : club.address;
-    const social = hideClubDetails ? [] : clubSocialLinks(club.socialLinks);
+    // Соцсети профиля клуба главнее соцсетей карточки клуба (07.12.2026); профиль пуст — как раньше.
+    const social = hideClubDetails ? [] : clubSocialLinks(page.socials || club.socialLinks);
     const cover = coverUrl || page.gallery[0] || null;
     // Цвет кнопок соцсетей: null — нейтральные; 'accent' — цвет кнопки страницы; '#RRGGBB' — свой из палитры мастера.
     const socialBg = page.socialColor === 'accent' ? accent : page.socialColor;
@@ -113,7 +110,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const block = (type: PageBlockType): React.ReactNode => {
         switch (type) {
             case 'free': return page.free ? <FreeNowBlock key={type} free={page.free} hall={page.hall} compact={theme === 'photo' || isDesktop} showSpecs={page.freeSpecs} /> : null;
-            case 'promos': return page.promos ? <PromosBlock key={type} promos={page.promos} onEvent={onEvent} /> : null;
+            case 'promos': return page.promos ? <PromoStories key={type} promos={page.promos} onEvent={onEvent} /> : null;
             case 'prices': return page.prices ? <PricesBlock key={type} prices={page.prices} currency={club.currency} onEvent={onEvent} /> : null;
             case 'gallery': return page.gallery.length ? <GalleryBlock key={type} images={page.gallery} theme={theme} desktop={isDesktop} onEvent={onEvent} /> : null;
             case 'video': return page.video ? <VideoBlock key={type} video={page.video} fallbackPoster={page.gallery[0] || cover || undefined} onEvent={onEvent} /> : null;
@@ -252,6 +249,10 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             <div className="lf-topbar-in">
                 {club.avatarUrl && <img src={club.avatarUrl} alt="" style={{ width: 32, height: 32, objectFit: 'contain', flexShrink: 0, borderRadius: 8 }} />}
                 <span className="lf-topbar-name">{club.name}</span>
+                {onChangeClub && theme === 'photo' && (
+                    <button type="button" className="lf-btn lf-btn--glass" style={{ height: 36, padding: '0 12px', fontSize: 13 }}
+                        onClick={() => { onEvent('page_club_change'); onChangeClub(); }}>Сменить</button>
+                )}
                 {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} />}
                 <button ref={toggleRef} type="button" className="lf-btn lf-burger" aria-label="Разделы страницы" aria-expanded={menuOpen} aria-controls="lf-menu"
                     onClick={() => { setMenuOpen((v) => { if (!v) onEvent('page_menu_open'); return !v; }); }}>
@@ -297,6 +298,13 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         <img src={club.avatarUrl} alt={`Логотип ${club.name}`} style={{ width: size, height: size, objectFit: 'contain', flexShrink: 0, borderRadius: size > 48 ? 16 : 12 }} />
     ) : null;
 
+    const switchBtn = onChangeClub ? (
+        <button type="button" className="lf-club-switch" onClick={() => { onEvent('page_club_change'); onChangeClub(); }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>
+            Сменить клуб
+        </button>
+    ) : null;
+
     const nameBlock = (light = false) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <div style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.2 }}>{club.name}</div>
@@ -305,6 +313,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                     {[address, hours].filter(Boolean).join(' · ')}
                 </div>
             )}
+            {switchBtn}
         </div>
     );
 
@@ -342,7 +351,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(175deg, color-mix(in srgb, var(--brand-night) 55%, transparent) 0%, color-mix(in srgb, var(--brand-night) 5%, transparent) 24%, color-mix(in srgb, var(--brand-night) 25%, transparent) 45%, color-mix(in srgb, var(--brand-night) 100%, transparent) 100%)' }} />
             {!hasBar && <div style={{ position: 'absolute', top: 20, left: 16, right: 16, maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--brand-on-photo)' }}>
                 {logo(40)}
-                <div style={{ flexGrow: 1, fontSize: 15, fontWeight: 700 }}>{club.name}</div>
+                <div style={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}><span style={{ fontSize: 15, fontWeight: 700 }}>{club.name}</span>{switchBtn}</div>
                 {hours && <span style={{ height: 28, padding: '0 12px', borderRadius: 999, background: 'var(--brand-surface-glass)', display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{hours === 'Открыто круглосуточно' ? '24/7' : hours}</span>}
             </div>}
         </div>
