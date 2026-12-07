@@ -548,6 +548,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             giftIcon={page.giftIcon}
                             textSize={page.textSize}
                             textAlign={page.textAlign}
+                            pageMode
                         />
                     }
                     clubPicker={clubPicker}

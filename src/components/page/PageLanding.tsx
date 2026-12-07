@@ -3,7 +3,8 @@ import { resetCookieChoice } from '../../utils/cookieConsent';
 import type { ClubLanding } from '../../utils/api';
 import { clubSocialLinks } from '../../utils/socialLinks';
 import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
-import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, PromosBlock, SocialBlock, VideoBlock } from './PageBlocks';
+import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, PromosBlock, SocialBlock, SocialIcon, VideoBlock } from './PageBlocks';
+import { CalendarIcon, PerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
 // Логика заявки, возраста, сетевой формы и экрана успеха остаётся в LandingPage — сюда приходят готовые
@@ -41,19 +42,46 @@ const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 };
 
-/** «Забронировать» (акцентная) и «Связаться» (стеклянная): подписи фиксированные, ссылку проверили сервер и страница. */
-const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track }> = ({ actions, onEvent }) => {
-    const link = (a: { url: string }, label: string, cls: string, ev: string) => (
-        <a className={`lf-btn ${cls}`} href={a.url} onClick={() => onEvent(ev)}
-            {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{label}</a>
+/** Значок кнопки «Связаться» по ссылке: телефон / Telegram / VK / WhatsApp / сайт (настройки нет — берётся из `page.actions.contact`). */
+const contactIcon = (url: string): React.ReactNode => {
+    if (url.startsWith('tel:')) return <PhoneIcon />;
+    let host = '';
+    try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { /* не ссылка — значок сайта */ }
+    if (/(^|\.)(t\.me|telegram\.me|telegram\.org)$/.test(host)) return <SocialIcon kind="telegram" />;
+    if (/(^|\.)(vk\.com|vk\.ru|vk\.me)$/.test(host)) return <SocialIcon kind="vk" />;
+    if (/(^|\.)(wa\.me|whatsapp\.com)$/.test(host)) return <WhatsappIcon />;
+    return <SocialIcon kind="website" />;
+};
+
+/** Значок подарка справа от «Связаться»: раз в ~7 с мягко покачивается (без движения при prefers-reduced-motion). */
+const GiftNudge: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+    <button type="button" className="lf-btn lf-btn--glass lf-gift-btn" aria-label="Забрать подарок" onClick={onClick}>
+        <PerkIcon id="gift" size={22} />
+    </button>
+);
+
+/** «Забронировать» (акцентная) и «Связаться» (стеклянная): подписи фиксированные, значок — по типу связи, ссылку проверили сервер и страница. */
+const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (() => void) | null }> = ({ actions, onEvent, onGift }) => {
+    const link = (a: { url: string }, label: string, cls: string, ev: string, icon: React.ReactNode) => (
+        <a className={`lf-btn lf-act ${cls}`} href={a.url} onClick={() => onEvent(ev)}
+            {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{icon}{label}</a>
     );
     return (
         <>
-            {actions.book && link(actions.book, 'Забронировать', 'lf-btn--accent', 'page_book_click')}
-            {actions.contact && link(actions.contact, 'Связаться', 'lf-btn--glass', 'page_contact_click')}
+            {actions.book && link(actions.book, 'Забронировать', 'lf-btn--accent', 'page_book_click', <CalendarIcon />)}
+            {actions.contact && link(actions.contact, 'Связаться', 'lf-btn--glass', 'page_contact_click', contactIcon(actions.contact.url))}
+            {onGift && <GiftNudge onClick={onGift} />}
         </>
     );
 };
+
+const PerksRow: React.FC<{ perks: LandingPageDesign['perks'] }> = ({ perks }) => perks.length ? (
+    <ul className="lf-perks" aria-label="Преимущества клуба">
+        {perks.map((p, i) => (
+            <li key={i} className="lf-perk"><span className="lf-perk-ico"><PerkIcon id={p.icon} size={18} /></span><span>{p.text}</span></li>
+        ))}
+    </ul>
+) : null;
 
 const hoursText = (wh: unknown): string | null => {
     if (!wh) return null;
@@ -97,6 +125,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             default: return null;
         }
     };
+    const offerWithPerks = <>{offer}<PerksRow perks={page.perks} /></>;
     const blockList = page.blocks.map((type) => ({ type, node: block(type) })).filter((b) => b.node);
     const formAtBottom = page.formAt === 'bottom';
     const formLabel = hasGift ? 'Подарок' : 'Заявка';
@@ -127,6 +156,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const bottomBar = !!actions && !isDesktop;
     const [typing, setTyping] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [formOnScreen, setFormOnScreen] = useState(false);
     const [activeSec, setActiveSec] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const toggleRef = useRef<HTMLButtonElement>(null);
@@ -134,6 +164,21 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const evRef = useRef(onEvent);
     evRef.current = onEvent;
     const barVisible = bottomBar && !typing && !successOpen;
+
+    // Значок подарка не нужен, пока форма подарка уже на экране.
+    useEffect(() => {
+        if (typeof IntersectionObserver === 'undefined') return;
+        const el = document.getElementById('lf-sec-form');
+        if (!el) return;
+        const io = new IntersectionObserver(([e]) => {
+            setFormOnScreen(e.isIntersecting && (e.intersectionRatio >= 0.3 || e.intersectionRect.height >= window.innerHeight * 0.35));
+        }, { threshold: [0, 0.1, 0.3, 0.6, 1] });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [isDesktop, formAtBottom]);
+    const goGift = hasGift && !successOpen && !formOnScreen
+        ? () => { onEvent('page_jump_form', { from: 'gift_icon' }); scrollToSection('lf-sec-form'); }
+        : null;
 
     // Панель прячется, пока в фокусе поле формы (клавиатура закрывает пол-экрана).
     useEffect(() => {
@@ -207,7 +252,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             <div className="lf-topbar-in">
                 {club.avatarUrl && <img src={club.avatarUrl} alt="" style={{ width: 32, height: 32, objectFit: 'contain', flexShrink: 0, borderRadius: 8 }} />}
                 <span className="lf-topbar-name">{club.name}</span>
-                {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} />}
+                {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} />}
                 <button ref={toggleRef} type="button" className="lf-btn lf-burger" aria-label="Разделы страницы" aria-expanded={menuOpen} aria-controls="lf-menu"
                     onClick={() => { setMenuOpen((v) => { if (!v) onEvent('page_menu_open'); return !v; }); }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -223,6 +268,16 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                             {s.label}
                         </button>
                     ))}
+                    {social.length > 0 && (
+                        <div className="lf-menu-soc" role="group" aria-label="Клуб в соцсетях">
+                            {social.map((l) => (
+                                <a key={l.kind} href={l.url} target="_blank" rel="noopener noreferrer" aria-label={l.label} title={l.label}
+                                    onClick={() => onEvent('page_social_click', { net: l.kind, where: 'menu' })}>
+                                    <SocialIcon kind={l.kind} size={22} />
+                                </a>
+                            ))}
+                        </div>
+                    )}
                 </nav>
             )}
         </header>
@@ -230,7 +285,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
 
     // Без меню на компьютере кнопки стоят рядом с оффером; на телефоне их держит нижняя панель.
     const actionsRow = actions && isDesktop && !hasBar
-        ? <div className="lf-actions-row"><ActionButtons actions={actions} onEvent={onEvent} /></div> : null;
+        ? <div className="lf-actions-row"><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} /></div> : null;
     const jumpButton = formAtBottom && !isDesktop ? (
         <button type="button" className="lf-btn lf-btn--accent" style={{ width: '100%', height: 52 }}
             onClick={() => { onEvent('page_jump_form'); scrollToSection('lf-sec-form'); }}>
@@ -295,7 +350,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
 
     const main = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {offer}
+            {offerWithPerks}
             {clubPicker}
             {jumpButton}
             {!formAtBottom && formSection}
@@ -316,7 +371,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     } as React.CSSProperties;
 
     const actionsBar = bottomBar && actions && !successOpen ? (
-        <div className="lf-actions-bar" style={typing ? { display: 'none' } : undefined}><ActionButtons actions={actions} onEvent={onEvent} /></div>
+        <div className="lf-actions-bar" data-n={actions.book && actions.contact ? 2 : 1} style={typing ? { display: 'none' } : undefined}><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} /></div>
     ) : null;
 
     // ── Компьютер: слева — шапка, оффер и выбор филиала; справа сразу подарок и номер телефона
@@ -334,7 +389,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                         {theme === 'night' && nightHeader}
                         {theme === 'light' && lightHeader}
-                        {offer}
+                        {offerWithPerks}
                         {clubPicker}
                         {actionsRow}
                         {formAtBottom && blocks.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>{blocks}</div>}

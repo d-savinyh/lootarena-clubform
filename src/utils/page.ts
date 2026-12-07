@@ -13,6 +13,10 @@ export interface PagePromo { id: string; title: string; text: string; image: str
 export interface PageActions { book: { url: string } | null; contact: { url: string } | null }
 /** Значок подарка над заголовком оффера: крупный (как было) / маленький на плашке-бейдже / без значка. */
 export type GiftIconMode = 'big' | 'badge' | 'none';
+/** «Преимущества» под шапкой: значок из нашего набора + короткий текст (до 24 знаков). Позже переедут в профиль клуба. */
+export const PERK_ICONS = ['pc', 'gamepad', 'bar', 'clock', 'wifi', 'trophy', 'parking', 'vip', 'gift', 'headset'] as const;
+export type PerkIconId = typeof PERK_ICONS[number];
+export interface PagePerk { icon: PerkIconId; text: string }
 export type OfferTextSize = 'm' | 'l';
 export type OfferTextAlign = 'left' | 'center';
 
@@ -54,6 +58,8 @@ export interface LandingPageDesign {
     /** Текст оффера: размер и выравнивание (23.11.2026). */
     textSize: OfferTextSize;
     textAlign: OfferTextAlign;
+    /** 2–4 преимущества под шапкой (07.12.2026). */
+    perks: PagePerk[];
 }
 
 const THEMES: PageTheme[] = ['night', 'photo', 'light'];
@@ -131,6 +137,12 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
     const lat = num(p.map?.lat), lng = num(p.map?.lng);
     const map = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 
+    const perks: PagePerk[] = (Array.isArray(p.perks) ? p.perks : [])
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
+        .map((x: any): PagePerk => ({ icon: x?.icon, text: str(x?.text, 24).trim() }))
+        .filter((x: PagePerk) => PERK_ICONS.includes(x.icon) && x.text)
+        .slice(0, 4);
+
     return {
         theme: p.theme,
         accent: typeof p.accent === 'string' && HEX_RE.test(p.accent) ? p.accent : null,
@@ -150,6 +162,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         freeSpecs: p.freeSpecs === true,
         textSize: p.textSize === 'l' ? 'l' : 'm',
         textAlign: p.textAlign === 'center' ? 'center' : 'left',
+        perks,
     };
 }
 

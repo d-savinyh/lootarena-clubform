@@ -415,11 +415,13 @@
   padding: var(--brand-space-3) var(--brand-space-4) calc(var(--brand-space-3) + env(safe-area-inset-bottom));
   background: var(--brand-surface-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--lf-line);
 }
-.lf-actions-bar .lf-btn { flex: 1 1 0; max-width: 240px; height: 48px; }
-/* Одна кнопка — на всю ширину панели. */
-.lf-actions-bar .lf-btn:only-child { max-width: none; }
+.lf-actions-bar .lf-btn { height: 48px; padding: 0 12px; gap: 6px; font-size: 14px; white-space: nowrap; }
+.lf-actions-bar .lf-act { flex: 1 1 0; min-width: 0; max-width: 240px; }
+.lf-actions-bar .lf-gift-btn { width: 48px; padding: 0; }
+/* Одна кнопка — на всю ширину панели (значок подарка рядом не считается). */
+.lf-actions-bar[data-n='1'] .lf-act { max-width: none; }
 .lf-actions-row { display: flex; gap: var(--brand-space-2); flex-wrap: wrap; }
-.lf-actions-row .lf-btn { flex: 1 1 0; min-width: 140px; }
+.lf-actions-row .lf-act { flex: 1 1 0; min-width: 140px; }
 .lf-btn--glass { background: var(--brand-surface-glass); border: 1px solid var(--lf-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .lf-promo { overflow: hidden; }
 .lf-promo-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--lf-raised); }
@@ -439,6 +441,28 @@
   flex: 1 1 0; height: 44px; border-radius: var(--brand-radius-button-m); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
   border: 1px solid var(--brand-line); background: var(--brand-surface-raised); color: var(--brand-ink);
 }
+/* Значок подарка справа от «Связаться»: квадрат во всю высоту кнопки; раз в 7 с — короткое покачивание (первые ~9 % цикла). */
+.lf-gift-btn { flex: 0 0 auto; width: 48px; padding: 0; color: var(--lf-accent); animation: lf-gift-nudge 7s ease-in-out 3s infinite; transform-origin: 50% 80%; }
+.lf-topbar .lf-gift-btn { width: 40px; }
+@keyframes lf-gift-nudge {
+  0%, 12%, 100% { transform: rotate(0) scale(1); }
+  2% { transform: rotate(-12deg) scale(1.08); }
+  4% { transform: rotate(10deg) scale(1.08); }
+  6% { transform: rotate(-6deg) scale(1.04); }
+  8% { transform: rotate(3deg) scale(1); }
+}
+/* Соцсети в меню-«бургере» — строкой знаков внизу. */
+.lf-menu-soc { display: flex; gap: var(--brand-space-2); margin-top: var(--brand-space-1); padding: var(--brand-space-2) var(--brand-space-1) var(--brand-space-1); border-top: 1px solid var(--lf-line); }
+.lf-menu-soc a { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--brand-radius-button-s); background: var(--lf-raised); color: var(--lf-ink); }
+.lf-menu-soc a:hover { filter: brightness(1.15); }
+/* Преимущества под шапкой: значок из набора + короткий текст. */
+.lf-perks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--brand-space-2); }
+.lf-perk { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: var(--brand-radius-inner); background: var(--lf-surface); border: 1px solid var(--lf-line); font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--lf-ink); }
+.lf-perk > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.lf-perk-ico { flex: 0 0 auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--brand-radius-button-s); background: color-mix(in srgb, var(--lf-accent) 16%, transparent); color: var(--lf-accent); }
+.lf-page[data-theme='light'] .lf-perk-ico { color: var(--lf-ink); }
+@media (min-width: 1024px) { .lf-perks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) {
+  .lf-gift-btn { animation: none; }
   .lf-promo-text, .lf-menu, .lf-cookie { transition: none; animation: none; }
 }

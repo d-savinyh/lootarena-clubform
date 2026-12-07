@@ -8,7 +8,7 @@ export const pageDevFixture = (theme: string) => ({
     blocks: ['promos', 'free', 'prices', 'gallery', 'video', 'map', 'social', 'clubs'],
     // ТЗ «Сектора» 04.12.2026: `?dev_actions=0` — без кнопок, `?dev_menu=0` — без меню, `?dev_form=bottom` — форма внизу.
     actions: new URLSearchParams(window.location.search).get('dev_actions') === '0' ? null
-        : { book: { url: 'https://example.com/book' }, contact: { url: 'tel:+78005553535' } },
+        : { book: { url: 'https://example.com/book' }, contact: { url: ({ tg: 'https://t.me/sektor_club', vk: 'https://vk.com/sektor', wa: 'https://wa.me/78005553535', site: 'https://example.com' } as Record<string, string>)[new URLSearchParams(window.location.search).get('dev_contact') || ''] || 'tel:+78005553535' } },
     menu: new URLSearchParams(window.location.search).get('dev_menu') !== '0',
     formAt: new URLSearchParams(window.location.search).get('dev_form') || 'top',
     promos: [
@@ -20,6 +20,7 @@ export const pageDevFixture = (theme: string) => ({
     giftIcon: new URLSearchParams(window.location.search).get('dev_gift') || 'big',
     socialColor: new URLSearchParams(window.location.search).get('dev_social') || null,
     freeSpecs: true,
+    perks: [{ icon: 'pc', text: 'RTX 4070 Ti' }, { icon: 'clock', text: 'Круглосуточно' }, { icon: 'bar', text: 'Бар и пицца' }, { icon: 'trophy', text: 'Турниры каждую неделю' }],
     // `?dev_text=l` — крупный текст оффера, `?dev_align=center` — по центру.
     textSize: new URLSearchParams(window.location.search).get('dev_text') || 'm',
     textAlign: new URLSearchParams(window.location.search).get('dev_align') || 'left',

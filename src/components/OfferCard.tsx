@@ -22,13 +22,19 @@ interface OfferCardProps {
     textSize?: OfferTextSize;
     /** Выравнивание текста оффера: слева / по центру. */
     textAlign?: OfferTextAlign;
+    /** Новая шапка «Вида страницы» (07.12.2026): заголовок крупнее и плотнее, описание мельче. Без темы — прежний вид. */
+    pageMode?: boolean;
 }
 
-const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge, brandColor, isDesktop, healthWarning, warningFitKey, giftIcon = 'big', textSize = 'm', textAlign = 'left' }) => {
+const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge, brandColor, isDesktop, healthWarning, warningFitKey, giftIcon = 'big', textSize = 'm', textAlign = 'left', pageMode = false }) => {
     const big = textSize === 'l';
     const center = textAlign === 'center';
-    const titleCls = isDesktop ? (big ? 'text-4xl' : 'text-3xl') : (big ? 'text-3xl' : 'text-2xl');
-    const descCls = isDesktop ? (big ? 'text-xl mb-6' : 'text-lg mb-6') : (big ? 'text-lg mb-4' : 'text-base mb-4');
+    const titleCls = pageMode
+        ? (isDesktop ? (big ? 'text-[3rem] leading-[1.02]' : 'text-[2.625rem] leading-[1.04]') : (big ? 'text-[2.5rem] leading-[1.03]' : 'text-[2.125rem] leading-[1.05]')) + ' tracking-[-0.02em] mb-2.5'
+        : (isDesktop ? (big ? 'text-4xl' : 'text-3xl') : (big ? 'text-3xl' : 'text-2xl')) + ' leading-tight mb-3';
+    const descCls = pageMode
+        ? (isDesktop ? (big ? 'text-[1.0625rem] mb-5' : 'text-[0.9375rem] mb-5') : (big ? 'text-base mb-4' : 'text-sm mb-4')) + ' leading-snug'
+        : (isDesktop ? (big ? 'text-xl mb-6' : 'text-lg mb-6') : (big ? 'text-lg mb-4' : 'text-base mb-4')) + ' leading-relaxed';
     return (
         <div className="relative animate-slide-up-delay-1">
 
@@ -73,14 +79,14 @@ const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge,
                     )}
 
                     {/* Заголовок */}
-                    <h2 className={`font-black text-white leading-tight mb-3 ${titleCls}`}>
+                    <h2 className={`font-black text-white ${titleCls}`}>
                         {title}
                     </h2>
 
                     {/* Описание */}
                     {/* Абзацы, переносы и списки — как клуб набрал в ЕРП (раньше HTML схлопывал их в одну строку). */}
                     {description && (
-                        <RichText text={description} center={center} className={`text-white/50 leading-relaxed ${descCls}`} />
+                        <RichText text={description} center={center} className={`text-white/50 ${descCls}`} />
                     )}
 
                     {/* Условия */}
