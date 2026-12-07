@@ -84,7 +84,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
 
     const block = (type: PageBlockType): React.ReactNode => {
         switch (type) {
-            case 'free': return page.free ? <FreeNowBlock key={type} free={page.free} compact={theme === 'photo' || isDesktop} showSpecs={page.freeSpecs} /> : null;
+            case 'free': return page.free ? <FreeNowBlock key={type} free={page.free} hall={page.hall} compact={theme === 'photo' || isDesktop} showSpecs={page.freeSpecs} /> : null;
             case 'promos': return page.promos ? <PromosBlock key={type} promos={page.promos} onEvent={onEvent} /> : null;
             case 'prices': return page.prices ? <PricesBlock key={type} prices={page.prices} currency={club.currency} onEvent={onEvent} /> : null;
             case 'gallery': return page.gallery.length ? <GalleryBlock key={type} images={page.gallery} theme={theme} desktop={isDesktop} onEvent={onEvent} /> : null;

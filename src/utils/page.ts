@@ -19,6 +19,26 @@ export type OfferTextAlign = 'left' | 'center';
 /** Железо зоны — та же сводка, что «Характеристики зон» ТВ-карты (widget_zone_specs). */
 export interface PageZoneSpecs { cpu?: string; gpu?: string; ram?: string; monitor?: string; note?: string }
 export interface PageFreeZone { name: string; total: number; available: number; specs?: PageZoneSpecs | null }
+/** Схема зала в «Свободно сейчас» (07.12.2026): план клуба в метрах + статус каждого места. Статусов три: сервер сводит
+ *  busy/booked → busy, tech/off/нет данных → unknown. Ни uuid ПК, ни служебных полей кассы здесь нет. */
+export type HallSeatStatus = 'free' | 'busy' | 'unknown';
+export type HallPoint = [number, number];
+export interface HallSeat { n: string; label: string | null; x: number; y: number; rot: number; kind: 'pc' | 'console' | 'sim'; s: HallSeatStatus; z: number | null }
+export interface HallRoom { name: string; type: string; poly: HallPoint[]; zone: number | null; open: boolean; label: boolean | null }
+export interface HallObject { type: string; x: number; y: number; rot: number; w: number | null; d: number | null; label: string | null }
+export interface HallPlan {
+    w: number; h: number;
+    outline: HallPoint[];
+    rooms: HallRoom[];
+    doors: { at: HallPoint; w: number }[];
+    seats: HallSeat[];
+    objects: HallObject[];
+    labels: { text: string; x: number; y: number; size: number | null; a: number }[];
+    walls: { a: HallPoint; b: HallPoint }[];
+    blocks: HallPoint[][];
+}
+export interface PageHall { updatedAt: string | null; plan: HallPlan; zones: { zone: number; name: string; total: number; free: number }[] }
+
 /** Клуб того же владельца для блока «Наши клубы». */
 export interface PageClub { name: string; city: string | null; address: string | null; lat: number | null; lng: number | null; current: boolean }
 export interface PagePrice {
@@ -38,6 +58,8 @@ export interface LandingPageDesign {
     gallery: string[];
     video: { url: string; poster: string | null } | null;
     free: { updatedAt: string | null; zones: PageFreeZone[] } | null;
+    /** Схема зала с местами; null — у клуба схемы нет (или касса молчит), блок рисуется списком зон. */
+    hall: PageHall | null;
     prices: PagePrice[] | null;
     map: { lat: number; lng: number } | null;
     clubs: PageClub[] | null;
@@ -138,6 +160,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         gallery,
         video,
         free: freeZones.length ? { updatedAt: str(p.free?.updatedAt, 40) || null, zones: freeZones } : null,
+        hall: freeZones.length ? readHall(p.hall) : null,
         prices: prices.length ? prices : null,
         map,
         clubs: clubs.length > 1 ? clubs : null,
@@ -151,6 +174,51 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         textSize: p.textSize === 'l' ? 'l' : 'm',
         textAlign: p.textAlign === 'center' ? 'center' : 'left',
     };
+}
+
+const pt = (v: unknown): HallPoint | null => (Array.isArray(v) && v.length >= 2 && num(v[0]) !== null && num(v[1]) !== null ? [num(v[0]) as number, num(v[1]) as number] : null);
+const poly = (v: unknown, max = 200): HallPoint[] => (Array.isArray(v) ? v.slice(0, max).map(pt).filter((q): q is HallPoint => q !== null) : []);
+const SEAT_KINDS = ['pc', 'console', 'sim'];
+
+/** Схема зала: строгий разбор (лимиты на число мест и точек — страница не должна падать от кривого ответа). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- разбор недоверенного JSON: каждое поле проверяется ниже
+export function readHall(raw: any): PageHall | null {
+    const pl = raw?.plan;
+    if (!pl || typeof pl !== 'object') return null;
+    const size = pl.size || {};
+    const w = num(size.w), h = num(size.h);
+    if (w === null || h === null || w < 2 || h < 2 || w > 200 || h > 200) return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
+    const list = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
+    const seats: HallSeat[] = list(pl.seats, 400)
+        .map((s) => ({
+            n: str(s?.n, 16), label: str(s?.label, 8) || null, x: num(s?.x) ?? NaN, y: num(s?.y) ?? NaN, rot: num(s?.rot) ?? 0,
+            kind: (SEAT_KINDS.includes(s?.kind) ? s.kind : 'pc') as HallSeat['kind'],
+            s: (s?.s === 'free' || s?.s === 'busy' ? s.s : 'unknown') as HallSeatStatus,
+            z: num(s?.z),
+        }))
+        .filter((s) => s.n && Number.isFinite(s.x) && Number.isFinite(s.y) && s.x >= -5 && s.y >= -5 && s.x <= w + 5 && s.y <= h + 5);
+    if (!seats.length) return null;
+    const zones = list(raw.zones, 40)
+        .map((z) => ({ zone: num(z?.zone) ?? -1, name: str(z?.name, 60), total: num(z?.total) ?? 0, free: num(z?.free) ?? 0 }))
+        .filter((z) => z.zone >= 0 && z.name && z.total > 0);
+    if (!zones.length) return null;
+    const plan: HallPlan = {
+        w, h,
+        outline: poly(pl.outline),
+        rooms: list(pl.rooms, 60).map((r) => ({ name: str(r?.name, 60), type: str(r?.type, 12) || 'room', poly: poly(r?.poly), zone: num(r?.zone),
+            open: r?.open === true, label: typeof r?.label === 'boolean' ? r.label : null })).filter((r) => r.poly.length >= 3),
+        doors: list(pl.doors, 60).map((d) => ({ at: pt(d?.at), w: num(d?.w) ?? 0.9 })).filter((d): d is { at: HallPoint; w: number } => d.at !== null),
+        seats,
+        objects: list(pl.objects, 60).map((o) => ({ type: str(o?.type, 12), x: num(o?.x) ?? NaN, y: num(o?.y) ?? NaN, rot: num(o?.rot) ?? 0,
+            w: num(o?.w), d: num(o?.d), label: str(o?.label, 40) || null })).filter((o) => o.type && Number.isFinite(o.x) && Number.isFinite(o.y)),
+        labels: list(pl.labels, 30).map((l) => ({ text: str(l?.text, 40), x: num(l?.x) ?? NaN, y: num(l?.y) ?? NaN, size: num(l?.size), a: num(l?.a) ?? 0 }))
+            .filter((l) => l.text && Number.isFinite(l.x) && Number.isFinite(l.y)),
+        walls: list(pl.walls, 100).map((q) => ({ a: pt(q?.a), b: pt(q?.b) })).filter((q): q is { a: HallPoint; b: HallPoint } => q.a !== null && q.b !== null),
+        blocks: list(pl.blocks, 60).map((b) => poly(b?.poly)).filter((b) => b.length >= 3),
+    };
+    if (plan.outline.length < 3) return null;
+    return { updatedAt: str(raw.updatedAt, 40) || null, plan, zones };
 }
 
 function readSpecs(raw: unknown): PageZoneSpecs | null {

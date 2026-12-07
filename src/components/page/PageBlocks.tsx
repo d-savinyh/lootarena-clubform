@@ -1,10 +1,27 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import RichText from '../RichText';
-import type { LandingPageDesign, PageClub, PagePromo, PageTheme } from '../../utils/page';
+import type { LandingPageDesign, PageClub, PageHall, PagePromo, PageTheme } from '../../utils/page';
 import { formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
 
 type Track = (type: string, meta?: Record<string, unknown>) => void;
+
+// Схема зала — отдельный чанк: грузится, только когда блок почти на экране (первый экран страницы не тяжелеет).
+const HallScheme = lazy(() => import('./HallScheme'));
+
+/** Монтирует детей, когда блок подошёл к экрану (запас 300 px); место под схему держит высоту, чтобы страница не прыгала. */
+const WhenNear: React.FC<{ minHeight: number; children: React.ReactNode }> = ({ minHeight, children }) => {
+    const ref = useRef<HTMLDivElement>(null);
+    const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || near) return;
+        const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: '300px' });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [near]);
+    return <div ref={ref} style={{ minHeight: near ? undefined : minHeight }}>{near && <Suspense fallback={<div style={{ minHeight }} />}>{children}</Suspense>}</div>;
+};
 
 // ─── Свободно сейчас ──────────────────────────────────────────────────────────
 // Те же цифры, что «Сейчас в клубе» в приложении (fn_app_club_load), и тот же вид, что окно зоны приложения 2.0
@@ -31,7 +48,7 @@ const ZoneSpecs: React.FC<{ specs: NonNullable<LandingPageDesign['free']>['zones
     );
 };
 
-export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free']>; compact?: boolean; showSpecs?: boolean }> = ({ free, compact, showSpecs }) => {
+export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free']>; hall?: PageHall | null; compact?: boolean; showSpecs?: boolean }> = ({ free, hall, compact, showSpecs }) => {
     const fresh = freshnessLabel(free.updatedAt);
     const sumFree = free.zones.reduce((acc, z) => acc + Math.max(0, z.available), 0);
     const sumTotal = free.zones.reduce((acc, z) => acc + Math.max(0, z.total), 0);
@@ -44,6 +61,16 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
                 <span className="lf-kicker">свободно из {sumTotal}</span>
             </div>
             {fresh && <div className="lf-label" style={{ marginTop: 2 }}>{fresh}</div>}
+            {hall ? (
+                <div style={{ marginTop: 16 }}>
+                    <WhenNear minHeight={Math.round(Math.min(360, 40 + hall.plan.h * 22))}><HallScheme hall={hall} /></WhenNear>
+                </div>
+            ) : (
+                <div className="lf-label" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
+                    <span className="lf-seat is-free" style={{ '--seat': '14px' } as React.CSSProperties} aria-hidden="true" />
+                    значок — одно место (ПК): зелёный свободен, серый занят
+                </div>
+            )}
             <div style={compact
                 ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 16 }
                 : { display: 'flex', flexDirection: 'column', marginTop: 12 }}>
@@ -60,7 +87,7 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
                                 <span className="lf-kicker" style={{ color: 'var(--lf-ink)', overflowWrap: 'anywhere' }}>{z.name}</span>
                                 {count}
                             </div>
-                            <SeatStrip free={z.available} total={z.total} label={label} />
+                            {!hall && <SeatStrip free={z.available} total={z.total} label={label} />}
                             {showSpecs && <ZoneSpecs specs={z.specs} />}
                         </div>
                     ) : (
@@ -70,7 +97,7 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
                                 {count}
                             </div>
                             {showSpecs && <ZoneSpecs specs={z.specs} />}
-                            <SeatStrip free={z.available} total={z.total} label={label} />
+                            {!hall && <SeatStrip free={z.available} total={z.total} label={label} />}
                         </div>
                     );
                 })}
