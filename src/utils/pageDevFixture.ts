@@ -20,7 +20,7 @@ export const pageDevFixture = (theme: string) => ({
     giftIcon: new URLSearchParams(window.location.search).get('dev_gift') || 'big',
     socialColor: new URLSearchParams(window.location.search).get('dev_social') || null,
     freeSpecs: true,
-    perks: [{ icon: 'pc', text: 'RTX 4070 Ti' }, { icon: 'clock', text: 'Круглосуточно' }, { icon: 'bar', text: 'Бар и пицца' }, { icon: 'trophy', text: 'Турниры каждую неделю' }],
+    perks: [{ icon: 'pc', text: 'RTX 4070 Ti' }, { icon: 'clock', text: 'Круглосуточно' }, { icon: 'food', text: 'Бар и пицца' }, { icon: 'trophy', text: 'Турниры каждую неделю' }],
     // `?dev_text=l` — крупный текст оффера, `?dev_align=center` — по центру.
     textSize: new URLSearchParams(window.location.search).get('dev_text') || 'm',
     textAlign: new URLSearchParams(window.location.search).get('dev_align') || 'left',

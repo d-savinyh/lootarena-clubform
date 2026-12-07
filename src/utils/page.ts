@@ -14,9 +14,10 @@ export interface PageActions { book: { url: string } | null; contact: { url: str
 /** Значок подарка над заголовком оффера: крупный (как было) / маленький на плашке-бейдже / без значка. */
 export type GiftIconMode = 'big' | 'badge' | 'none';
 /** «Преимущества» под шапкой: значок из нашего набора + короткий текст (до 24 знаков). Позже переедут в профиль клуба. */
-export const PERK_ICONS = ['pc', 'gamepad', 'bar', 'clock', 'wifi', 'trophy', 'parking', 'vip', 'gift', 'headset'] as const;
+// Список ключей общий с профилем клуба (perks: [{icon, text}]); сервер пропускает любой `^[a-z0-9_-]{1,32}$`, неизвестный значок страница не рисует.
+export const PERK_ICONS = ['pc', 'gamepad', 'food', 'clock', 'wifi', 'trophy', 'parking', 'vip', 'gift', 'headset', 'monitor', 'sofa'] as const;
 export type PerkIconId = typeof PERK_ICONS[number];
-export interface PagePerk { icon: PerkIconId; text: string }
+export interface PagePerk { icon: string; text: string }
 export type OfferTextSize = 'm' | 'l';
 export type OfferTextAlign = 'left' | 'center';
 
@@ -140,7 +141,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
     const perks: PagePerk[] = (Array.isArray(p.perks) ? p.perks : [])
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
         .map((x: any): PagePerk => ({ icon: x?.icon, text: str(x?.text, 24).trim() }))
-        .filter((x: PagePerk) => PERK_ICONS.includes(x.icon) && x.text)
+        .filter((x: PagePerk) => /^[a-z0-9_-]{1,32}$/.test(x.icon) && x.text)
         .slice(0, 4);
 
     return {

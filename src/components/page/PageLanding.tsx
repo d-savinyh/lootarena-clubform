@@ -4,7 +4,7 @@ import type { ClubLanding } from '../../utils/api';
 import { clubSocialLinks } from '../../utils/socialLinks';
 import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
 import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, PromosBlock, SocialBlock, SocialIcon, VideoBlock } from './PageBlocks';
-import { CalendarIcon, PerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
+import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
 // Логика заявки, возраста, сетевой формы и экрана успеха остаётся в LandingPage — сюда приходят готовые
@@ -78,7 +78,7 @@ const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (
 const PerksRow: React.FC<{ perks: LandingPageDesign['perks'] }> = ({ perks }) => perks.length ? (
     <ul className="lf-perks" aria-label="Преимущества клуба">
         {perks.map((p, i) => (
-            <li key={i} className="lf-perk"><span className="lf-perk-ico"><PerkIcon id={p.icon} size={18} /></span><span>{p.text}</span></li>
+            <li key={i} className="lf-perk">{hasPerkIcon(p.icon) && <span className="lf-perk-ico"><PerkIcon id={p.icon} size={18} /></span>}<span>{p.text}</span></li>
         ))}
     </ul>
 ) : null;
