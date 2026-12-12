@@ -18,8 +18,22 @@ const PlayBadge: React.FC = () => (
     </span>
 );
 
+/** Картинка истории. Новые акции грузят 9:16 (ЕРП, место `leadform_story`), старые — 16:9: горизонтальную
+ *  показываем целиком, а поля закрывает она же, размытая (12.12.2026, «Сектор», п.4 запроса №1160). */
+const StoryImage: React.FC<{ src: string; className: string; lazy?: boolean }> = ({ src, className, lazy }) => {
+    const [wide, setWide] = useState(false);
+    return (
+        <>
+            {wide && <img src={src} alt="" aria-hidden="true" className={`${className} lf-story-blur`} />}
+            <img src={src} alt="" className={`${className}${wide ? ' lf-story-fit' : ''}`}
+                {...(lazy ? { loading: 'lazy' as const, decoding: 'async' as const } : {})}
+                onLoad={(e) => { const im = e.currentTarget; setWide(im.naturalWidth > im.naturalHeight * 1.1); }} />
+        </>
+    );
+};
+
 const Thumb: React.FC<{ p: PagePromo }> = ({ p }) => {
-    if (p.image) return <img src={p.image} alt="" loading="lazy" decoding="async" className="lf-story-media" />;
+    if (p.image) return <StoryImage src={p.image} className="lf-story-media" lazy />;
     // Кадр видео без картинки: первый кадр, без звука и без загрузки всего файла.
     if (p.video) return <video src={`${p.video}#t=0.1`} muted playsInline preload="metadata" className="lf-story-media" aria-hidden="true" tabIndex={-1} />;
     return <span className="lf-story-media lf-story-media--text" aria-hidden="true" />;
@@ -99,7 +113,7 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
                         onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration) setVideoProgress(v.currentTime / v.duration); }}
                         onEnded={() => (auto ? next() : setVideoProgress(1))} />
                 ) : p.image ? (
-                    <img key={p.id} src={p.image} alt="" className="lf-story-full" />
+                    <StoryImage key={p.id} src={p.image} className="lf-story-full" />
                 ) : (
                     <span className="lf-story-full lf-story-media--text" aria-hidden="true" />
                 )}

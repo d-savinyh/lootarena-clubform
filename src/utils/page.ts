@@ -96,6 +96,8 @@ export interface LandingPageDesign {
     videos: PageVideo[];
     socials: PageSocials | null;
     profile: boolean;
+    /** Видео профиля с пометкой «Показывать у подарка» — кнопки под формой (12.12.2026, «Сектор», п.8). */
+    giftVideos: PageVideo[];
 }
 
 const THEMES: PageTheme[] = ['night', 'photo', 'light'];
@@ -171,11 +173,13 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         }))
         .filter((x: PagePromo) => x.title)
         .slice(0, 16);
-    const videos: PageVideo[] = (Array.isArray(p.videos) ? p.videos : [])
+    const readVideos = (arr: unknown, max: number): PageVideo[] => (Array.isArray(arr) ? arr : [])
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива
         .map((v: any): PageVideo => ({ url: typeof v?.url === 'string' ? v.url : '', poster: typeof v?.poster === 'string' && S3_RE.test(v.poster) ? v.poster : null, title: str(v?.title, 60).trim() || null }))
         .filter((v: PageVideo) => S3_RE.test(v.url))
-        .slice(0, 8);
+        .slice(0, max);
+    const videos = readVideos(p.videos, 8);
+    const giftVideos = readVideos(p.giftVideos, 4);
     const socials: PageSocials = {};
     if (p.socials && typeof p.socials === 'object') {
         for (const k of ['vk', 'telegram', 'instagram', 'website'] as const) {
@@ -221,6 +225,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         videos: videos.length ? videos : (video ? [{ url: video.url, poster: video.poster, title: null }] : []),
         socials: Object.keys(socials).length ? socials : null,
         profile: p.profile === true,
+        giftVideos,
     };
 }
 

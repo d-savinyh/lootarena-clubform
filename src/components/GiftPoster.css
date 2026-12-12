@@ -47,6 +47,10 @@
   padding: 0 12%; font-size: 13cqw; text-align: center; overflow-wrap: anywhere;
 }
 .cf-gp-icon { font-size: 34cqw; line-height: 1; }
+/* 12.12.2026 (п.5): значок из набора — линией в цвет надписи, а не эмодзи; «до 500 Б» у мини-игры — «до» над числом. */
+.cf-gp-glyph { width: 44cqw; height: 44cqw; }
+.cf-gp-count.is-upto { display: grid; grid-template-columns: auto auto; align-items: baseline; justify-content: center; column-gap: var(--brand-space-1); }
+.cf-gp-count.is-upto em { grid-column: 1 / -1; justify-self: center; font: 700 11cqw / 1.1 var(--brand-font-sans); font-style: normal; opacity: .8; }
 
 /* Срок — наклейка сверху слева, светлая, с наклоном знака. */
 .cf-gp-when {

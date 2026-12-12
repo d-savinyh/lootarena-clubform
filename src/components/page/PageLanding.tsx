@@ -5,6 +5,7 @@ import { clubSocialLinks } from '../../utils/socialLinks';
 import type { LandingPageDesign, PageActions, PageBlockType } from '../../utils/page';
 import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, SocialBlock, SocialIcon, VideoBlock } from './PageBlocks';
 import { PromoStories } from './PromoStories';
+import { GiftVideos } from './GiftVideos';
 import { onAccent } from '../../utils/onAccent';
 import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 
@@ -142,6 +143,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         <div id="lf-sec-form" data-lf-sec="form" className="lf-sec" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {giftCard}
             {form}
+            <GiftVideos videos={page.giftVideos} onEvent={onEvent} />
             {error}
         </div>
     );
