@@ -12,7 +12,7 @@ import CookieBanner from '../components/CookieBanner';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import type { LandingPageDesign } from '../utils/page';
 import { onAccent as onAccentColor } from '../utils/onAccent';
-import { getLandingData, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm } from '../utils/api';
+import { getLandingData, loadLanding, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
 import { CONSENT_VERSION } from '../utils/consent';
@@ -83,6 +83,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     const [submittedPhone, setSubmittedPhone] = useState<string>();
     const [variant, setVariant] = useState<string>();
     const [error, setError] = useState<string>();
+    // Почему страница не загрузилась (экран ошибки до лендинга) и счётчик «Повторить» — перезапуск загрузки.
+    const [loadFailure, setLoadFailure] = useState<LandingFailure>();
+    const [loadAttempt, setLoadAttempt] = useState(0);
     // Сетевая форма: филиал выбирает ГОСТЬ, и до выбора мы не знаем ни адреса, ни маски
     // телефона (валюта филиала), ни номинала подарка — поэтому выбор стоит ПЕРЕД контактами.
     const [selectedClub, setSelectedClub] = useState<LandingClub | null>(null);
@@ -145,8 +148,17 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             try {
                 let stored: string | undefined;
                 try { stored = localStorage.getItem(`cf_variant_${slug}`) || undefined; } catch { /* нет localStorage */ }
-                const data = await getLandingData(slug, stored, link);
+                // Нет связи или сбой сервера — ещё две тихие попытки (через 1,5 и 3 с), «формы нет» — сразу.
+                // На обрезанном мобильном интернете первый запрос часто теряется, второй проходит.
+                let res = await loadLanding(slug, stored, link);
+                for (const wait of [1500, 3000]) {
+                    if (res.data || res.failure === 'not_found') break;
+                    await new Promise((r) => setTimeout(r, wait));
+                    res = await loadLanding(slug, stored, link);
+                }
+                const data = res.data;
                 if (data) {
+                    setLoadFailure(undefined);
                     setLanding(data);
                     setLinkUtm(data.form.linkUtm || null);
                     // Первый просмотр уходит в этом же тике — метки ссылки берём из ответа, а не из состояния.
@@ -176,16 +188,18 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
                     // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
                 } else {
+                    setLoadFailure(res.failure || 'not_found');
                     setError('Страница не найдена');
                 }
             } catch {
+                setLoadFailure('server');
                 setError('Страница не найдена');
             } finally {
                 setIsLoading(false);
             }
         };
         load();
-    }, [slug]);
+    }, [slug, loadAttempt]);
 
     // Сетевая форма с новым видом: выбран клуб, а его страницы ещё нет — берём get_landing с этим клубом
     // (сервер проверит, что клуб есть в списке формы). Вариант A/B — тот же, что у первого ответа.
@@ -397,8 +411,30 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
                         </svg>
                     </div>
-                    <h2 className="text-xl font-black text-white mb-2">Страница не найдена</h2>
-                    <p className="text-sm text-white/35">Проверьте ссылку и попробуйте ещё раз</p>
+                    {loadFailure === 'network' || loadFailure === 'server' ? (
+                        <>
+                            <h2 className="text-xl font-black text-white mb-2">
+                                {loadFailure === 'network' ? 'Нет связи' : 'Не удалось загрузить'}
+                            </h2>
+                            <p className="text-sm text-white/35 max-w-[300px] mx-auto">
+                                {loadFailure === 'network'
+                                    ? 'Страница не дозагрузилась. Если мобильный интернет работает с ограничениями, подключитесь к Wi‑Fi и попробуйте ещё раз'
+                                    : 'Попробуйте ещё раз через минуту'}
+                            </p>
+                            <button
+                                type="button"
+                                className="lf-retry"
+                                onClick={() => { setError(undefined); setLoadFailure(undefined); setIsLoading(true); setLoadAttempt((n) => n + 1); }}
+                            >
+                                Повторить
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <h2 className="text-xl font-black text-white mb-2">Страница не найдена</h2>
+                            <p className="text-sm text-white/35">Проверьте ссылку и попробуйте ещё раз</p>
+                        </>
+                    )}
                 </div>
             </div>
         );

@@ -508,6 +508,9 @@
 /* «Сменить клуб» в шапке страницы сетевой формы */
 .lf-club-switch { align-self: flex-start; margin-top: 6px; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--brand-radius-pill); background: var(--brand-surface-glass); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .lf-page[data-theme='light'] .lf-club-switch { background: var(--lf-raised); }
+/* «Повторить» на экране «Нет связи» (до загрузки страницы: темы формы ещё нет — только токены «Плитки») */
+.lf-retry { margin-top: var(--brand-space-5); min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--brand-radius-pill); background: color-mix(in srgb, var(--brand-on-photo) 12%, transparent); color: var(--brand-on-photo); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.lf-retry:active { transform: scale(.97); }
 
 /* ── Акции историями: лента ── */
 .lf-stories { gap: var(--brand-space-3); padding: 2px 4px 4px; margin: 0 -4px; }

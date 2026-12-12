@@ -219,22 +219,49 @@ const DEV_OFFLINE = import.meta.env.DEV && typeof window !== 'undefined' && new 
 // Превью в ЕРП (/__preview): страница ничего не пишет на сервер — заявка «принимается» без отправки, просмотров нет.
 const IS_PREVIEW_PAGE = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/__preview';
 
-// Вызов публичного n8n webhook
-async function callPublicAPI(action: string, data: Record<string, any> = {}): Promise<any> {
+/** Почему страница не загрузилась: формы нет / нет связи (сеть, обрезанный мобильный интернет, тайм-аут) / сбой сервера. */
+export type LandingFailure = 'not_found' | 'network' | 'server';
+
+/** Ошибка вызова ручки с причиной: `network` — запрос не дошёл или не вернулся вовремя, `server` — ответ не 2xx. */
+class PublicApiError extends Error {
+    readonly kind: Exclude<LandingFailure, 'not_found'>;
+    constructor(kind: Exclude<LandingFailure, 'not_found'>, message: string) {
+        super(message);
+        this.kind = kind;
+    }
+}
+
+// Вызов публичного n8n webhook. timeoutMs — только для загрузки страницы: при «белых списках» мобильного
+// интернета пакеты молча теряются, и без своего срока fetch висит до минуты на крутилке (Сектор, 09.12.2026).
+async function callPublicAPI(action: string, data: Record<string, any> = {}, timeoutMs?: number): Promise<any> {
     if (DEV_OFFLINE) return (await import('./pageDevFixture')).devOfflineAnswer(action);
     if (IS_PREVIEW_PAGE && action !== 'get_landing') return action === 'submit_lead' ? { ok: true, giftStatus: 'inventory' } : { ok: true };
-    const response = await fetch(`${API_URL}/public/clubform`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, ...data }),
-    });
-
-    if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+    const ctrl = timeoutMs && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    let response: Response;
+    try {
+        response = await fetch(`${API_URL}/public/clubform`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, ...data }),
+            ...(ctrl ? { signal: ctrl.signal } : {}),
+        });
+    } catch (e) {
+        throw new PublicApiError('network', e instanceof Error ? e.message : String(e));
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 
-    const result = await response.json();
-    return result;
+    if (!response.ok) {
+        throw new PublicApiError('server', `API error: ${response.status}`);
+    }
+
+    try {
+        return await response.json();
+    } catch (e) {
+        // Ответ оборвался на середине (тот же обрезанный интернет) или пришёл не JSON.
+        throw new PublicApiError('server', e instanceof Error ? e.message : String(e));
+    }
 }
 
 // Получить данные лендинга по slug (variant — сохранённый выбор A/B для консистентности при перезагрузке).
@@ -263,11 +290,19 @@ function normalizeClubExtra(c: LandingClub): LandingClub {
 // page_v 2 (07.12.2026): страница собирается из профиля клуба; у сетевой формы с `club` — по выбранному гостем клубу
 // (живые блоки, схема зала, карта этого клуба). Клуб сервер берёт только из списка клубов формы.
 export async function getLandingData(slug: string, variant?: string, link?: string, club?: string): Promise<ClubLanding | null> {
+    return (await loadLanding(slug, variant, link, club)).data;
+}
+
+/** Срок одного запроса страницы: обычный ответ — 0,3–0,5 с, на плохом мобильном — до нескольких секунд. */
+const LANDING_TIMEOUT_MS = 12000;
+
+/** Как getLandingData, но с причиной отказа: экран ошибки различает «формы нет» и «нет связи». */
+export async function loadLanding(slug: string, variant?: string, link?: string, club?: string): Promise<{ data: ClubLanding | null; failure?: LandingFailure }> {
     try {
-        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, page_v: 2, ...(link ? { link } : {}), ...(club ? { club } : {}) });
+        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, page_v: 2, ...(link ? { link } : {}), ...(club ? { club } : {}) }, LANDING_TIMEOUT_MS);
         // n8n может вернуть массив или объект
         const data = Array.isArray(res) ? res[0] : res;
-        if (!data || data.error || !data.form) return null;
+        if (!data || data.error || !data.form) return { data: null, failure: 'not_found' };
         data.form.ageGate = normalizeAgeGate(data.form.ageGate);
         data.form.page = normalizePage(data.form.page);
         data.form.linkUtm = normalizeLinkUtm(data.form.linkUtm);
@@ -276,10 +311,10 @@ export async function getLandingData(slug: string, variant?: string, link?: stri
             const t = new URLSearchParams(window.location.search).get('dev_page');
             if (t) data.form.page = normalizePage((await import('./pageDevFixture')).pageDevFixture(t));
         }
-        return data;
+        return { data };
     } catch (e) {
         console.error('getLandingData error:', e);
-        return null;
+        return { data: null, failure: e instanceof PublicApiError ? e.kind : 'server' };
     }
 }
 
