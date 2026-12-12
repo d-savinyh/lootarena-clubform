@@ -18,8 +18,13 @@ export interface PagePromo {
 export interface PageVideo { url: string; poster: string | null; title: string | null }
 /** Соцсети профиля клуба (https); пусто — страница берёт соцсети карточки клуба. */
 export interface PageSocials { vk?: string; telegram?: string; instagram?: string; website?: string }
-/** Кнопка «Забронировать» / «Связаться»: подпись фиксированная, ссылка проверена сервером и ещё раз здесь. */
-export interface PageActions { book: { url: string } | null; contact: { url: string } | null }
+/** Контакты клуба (12.12.2026, «Сектор» п.6): только заполненные способы; телефон — ссылка tel: и номер для показа. */
+export interface PageContacts { phone?: { url: string; text: string }; whatsapp?: { url: string }; telegram?: { url: string }; max?: { url: string } }
+/**
+ * Кнопка «Забронировать» / «Связаться»: подпись фиксированная, ссылка проверена сервером и ещё раз здесь.
+ * Есть `contacts` — вместо «Связаться» кнопка «Контакты» (старая ссылка не показывается).
+ */
+export interface PageActions { book: { url: string } | null; contact: { url: string } | null; contacts?: PageContacts | null }
 /** Значок подарка над заголовком оффера: крупный (как было) / маленький на плашке-бейдже / без значка. */
 export type GiftIconMode = 'big' | 'badge' | 'none';
 /** «Преимущества» под шапкой: значок из нашего набора + короткий текст (до 24 знаков). Позже переедут в профиль клуба. */
@@ -192,6 +197,23 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         return typeof u === 'string' && (ACTION_URL_RE.test(u) || ACTION_TEL_RE.test(u)) ? { url: u } : null;
     };
     const book = actionUrl(p.actions?.book), contact = actionUrl(p.actions?.contact);
+    const contacts: PageContacts = {};
+    if (p.contacts && typeof p.contacts === 'object') {
+        const c = p.contacts;
+        if (typeof c.phone?.url === 'string' && /^tel:\+[0-9]{10,15}$/.test(c.phone.url)) {
+            contacts.phone = { url: c.phone.url, text: str(c.phone.text, 24).trim() || c.phone.url.slice(4) };
+        }
+        const msg: [keyof PageContacts, RegExp][] = [
+            ['whatsapp', /^https:\/\/(wa\.me|api\.whatsapp\.com)\/[^\s<>"']+$/],
+            ['telegram', /^https:\/\/(t\.me|telegram\.me)\/[^\s<>"']+$/],
+            ['max', /^https:\/\/([a-z0-9-]+\.)?max\.ru\/[^\s<>"']+$/],
+        ];
+        for (const [k, re] of msg) {
+            const u = c[k]?.url;
+            if (typeof u === 'string' && u.length <= 500 && re.test(u)) (contacts as Record<string, { url: string }>)[k] = { url: u };
+        }
+    }
+    const hasContacts = Object.keys(contacts).length > 0;
     const lat = num(p.map?.lat), lng = num(p.map?.lng);
     const map = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 
@@ -213,7 +235,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
         map,
         clubs: clubs.length > 1 ? clubs : null,
         promos: promos.length ? promos : null,
-        actions: book || contact ? { book, contact } : null,
+        actions: book || contact || hasContacts ? { book, contact: hasContacts ? null : contact, contacts: hasContacts ? contacts : null } : null,
         menu: p.menu === true,
         formAt: p.formAt === 'bottom' ? 'bottom' : 'top',
         giftIcon: GIFT_ICONS.includes(p.giftIcon) ? p.giftIcon : 'big',

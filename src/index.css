@@ -566,3 +566,30 @@ video.lf-story-full { object-fit: contain; }
   .lf-story-viewer, .lf-pick-spin { animation: none; }
   .lf-story, .lf-pick-club { transition: none; }
 }
+
+/* 12.12.2026 «Сектор» п.6: лист «Связаться с клубом» — снизу на телефоне, окном по центру на компьютере. */
+.lf-csheet { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: var(--brand-scrim-photo); animation: fade-in var(--brand-dur-fast) var(--brand-ease-out) both; }
+.lf-csheet.is-center { align-items: center; padding: var(--brand-space-4); }
+.lf-csheet-panel {
+  width: 100%; max-width: 480px; padding: var(--brand-space-2) var(--brand-space-4) calc(var(--brand-space-4) + env(safe-area-inset-bottom));
+  background: var(--lf-surface); color: var(--lf-ink); border: 1px solid var(--lf-line); border-bottom: 0;
+  border-radius: var(--brand-radius-panel) var(--brand-radius-panel) 0 0;
+  animation: lf-csheet-up var(--brand-dur-base) var(--brand-ease-out) both;
+}
+.lf-csheet.is-center .lf-csheet-panel { max-width: 400px; border-bottom: 1px solid var(--lf-line); border-radius: var(--brand-radius-panel); padding-bottom: var(--brand-space-4); animation-name: fade-in; }
+.lf-csheet-grab { display: block; width: 36px; height: 4px; margin: 0 auto var(--brand-space-2); border-radius: var(--brand-radius-pill); background: var(--lf-line); }
+.lf-csheet-head { display: flex; align-items: center; gap: var(--brand-space-2); margin-bottom: var(--brand-space-2); }
+.lf-csheet-h { flex: 1; margin: 0; font-size: 17px; font-weight: 700; }
+.lf-csheet-x { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: var(--brand-radius-pill); background: transparent; color: var(--lf-muted); cursor: pointer; }
+.lf-csheet-x:hover { background: var(--lf-raised); }
+.lf-csheet-list { display: flex; flex-direction: column; gap: var(--brand-space-1); }
+.lf-csheet-row {
+  display: flex; align-items: center; gap: var(--brand-space-3); min-height: 56px; padding: 0 var(--brand-space-3);
+  border-radius: var(--brand-radius-inner); background: var(--lf-raised); color: var(--lf-ink); text-decoration: none;
+}
+.lf-csheet-row:hover { filter: brightness(1.15); }
+.lf-csheet-ico { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--brand-radius-pill); background: var(--lf-accent); color: var(--lf-on-accent); }
+.lf-csheet-t { display: flex; flex-direction: column; min-width: 0; font-size: 16px; font-weight: 600; }
+.lf-csheet-sub { font-size: 14px; font-weight: 500; color: var(--lf-muted); }
+@keyframes lf-csheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lf-csheet, .lf-csheet-panel { animation: none; } }

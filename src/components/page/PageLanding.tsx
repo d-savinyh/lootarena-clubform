@@ -7,6 +7,7 @@ import { ClubsBlock, FreeNowBlock, GalleryBlock, MapBlock, PricesBlock, SocialBl
 import { PromoStories } from './PromoStories';
 import { GiftVideos } from './GiftVideos';
 import { onAccent } from '../../utils/onAccent';
+import { ContactButton } from './ContactSheet';
 import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
@@ -66,7 +67,7 @@ const GiftNudge: React.FC<{ onClick: () => void }> = ({ onClick }) => (
 );
 
 /** «Забронировать» (акцентная) и «Связаться» (стеклянная): подписи фиксированные, значок — по типу связи, ссылку проверили сервер и страница. */
-const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (() => void) | null }> = ({ actions, onEvent, onGift }) => {
+const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (() => void) | null; isDesktop: boolean }> = ({ actions, onEvent, onGift, isDesktop }) => {
     const link = (a: { url: string }, label: string, cls: string, ev: string, icon: React.ReactNode) => (
         <a className={`lf-btn lf-act ${cls}`} href={a.url} onClick={() => onEvent(ev)}
             {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{icon}{label}</a>
@@ -74,7 +75,9 @@ const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (
     return (
         <>
             {actions.book && link(actions.book, 'Забронировать', 'lf-btn--accent', 'page_book_click', <CalendarIcon />)}
-            {actions.contact && link(actions.contact, 'Связаться', 'lf-btn--glass', 'page_contact_click', contactIcon(actions.contact.url))}
+            {actions.contacts
+                ? <ContactButton contacts={actions.contacts} isDesktop={isDesktop} onEvent={onEvent} />
+                : actions.contact && link(actions.contact, 'Связаться', 'lf-btn--glass', 'page_contact_click', contactIcon(actions.contact.url))}
             {onGift && <GiftNudge onClick={onGift} />}
         </>
     );
@@ -255,7 +258,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                     <button type="button" className="lf-btn lf-btn--glass" style={{ height: 36, padding: '0 12px', fontSize: 13 }}
                         onClick={() => { onEvent('page_club_change'); onChangeClub(); }}>Сменить</button>
                 )}
-                {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} />}
+                {actions && isDesktop && <ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} isDesktop={isDesktop} />}
                 <button ref={toggleRef} type="button" className="lf-btn lf-burger" aria-label="Разделы страницы" aria-expanded={menuOpen} aria-controls="lf-menu"
                     onClick={() => { setMenuOpen((v) => { if (!v) onEvent('page_menu_open'); return !v; }); }}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -288,7 +291,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
 
     // Без меню на компьютере кнопки стоят рядом с оффером; на телефоне их держит нижняя панель.
     const actionsRow = actions && isDesktop && !hasBar
-        ? <div className="lf-actions-row"><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} /></div> : null;
+        ? <div className="lf-actions-row"><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} isDesktop={isDesktop} /></div> : null;
     const jumpButton = formAtBottom && !isDesktop ? (
         <button type="button" className="lf-btn lf-btn--accent" style={{ width: '100%', height: 52 }}
             onClick={() => { onEvent('page_jump_form'); scrollToSection('lf-sec-form'); }}>
@@ -382,7 +385,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     } as React.CSSProperties;
 
     const actionsBar = bottomBar && actions && !successOpen ? (
-        <div className="lf-actions-bar" data-n={actions.book && actions.contact ? 2 : 1} style={typing ? { display: 'none' } : undefined}><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} /></div>
+        <div className="lf-actions-bar" data-n={actions.book && (actions.contact || actions.contacts) ? 2 : 1} style={typing ? { display: 'none' } : undefined}><ActionButtons actions={actions} onEvent={onEvent} onGift={goGift} isDesktop={isDesktop} /></div>
     ) : null;
 
     // ── Компьютер: слева — шапка, оффер и выбор филиала; справа сразу подарок и номер телефона

@@ -12,6 +12,13 @@ export const pageDevFixture = (theme: string) => ({
     // ТЗ «Сектора» 04.12.2026: `?dev_actions=0` — без кнопок, `?dev_menu=0` — без меню, `?dev_form=bottom` — форма внизу.
     actions: new URLSearchParams(window.location.search).get('dev_actions') === '0' ? null
         : { book: { url: 'https://example.com/book' }, contact: { url: ({ tg: 'https://t.me/sektor_club', vk: 'https://vk.com/sektor', wa: 'https://wa.me/78005553535', site: 'https://example.com' } as Record<string, string>)[new URLSearchParams(window.location.search).get('dev_contact') || ''] || 'tel:+78005553535' } },
+    // 12.12.2026 «Сектор» п.6/п.8: `?dev_contacts=all|phone` — контакты клуба (кнопка «Контакты»), `?dev_gift_video=1` — видео у подарка.
+    contacts: ({
+        all: { phone: { url: 'tel:+78005553535', text: '+7 (800) 555-35-35' }, whatsapp: { url: 'https://wa.me/78005553535' }, telegram: { url: 'https://t.me/sektor_club' }, max: { url: 'https://max.ru/u/sektor' } },
+        phone: { phone: { url: 'tel:+78005553535', text: '+7 (800) 555-35-35' } },
+    } as Record<string, unknown>)[new URLSearchParams(window.location.search).get('dev_contacts') || ''] ?? null,
+    giftVideos: new URLSearchParams(window.location.search).get('dev_gift_video') === '1'
+        ? [{ url: 'https://s3.lootarena.ru/uploads/videos/dev-fixture-club.mp4', poster: null, title: 'Как забрать подарок' }] : [],
     menu: new URLSearchParams(window.location.search).get('dev_menu') !== '0',
     formAt: new URLSearchParams(window.location.search).get('dev_form') || 'top',
     promos: [
