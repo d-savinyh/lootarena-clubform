@@ -55,9 +55,11 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
         <section className="lf-card" style={{ padding: 24 }} aria-labelledby="lf-free-h">
             <div className="lf-kicker">Сейчас в клубе</div>
             <h2 id="lf-free-h" className="lf-h2" style={{ marginTop: 2 }}>Свободно сейчас</h2>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 12 }}>
-                <span className="lf-num lf-big" style={{ fontSize: 46, color: sumFree > 0 ? 'var(--brand-green-ink)' : 'var(--lf-muted)' }}>{sumFree}</span>
-                <span className="lf-kicker">свободно из {sumTotal}</span>
+            {/* «Сектор» 09.12: число временами наезжало на «свободно из». Число не сжимается и держит запас справа
+                (шрифт цифр приходит позже текста — swap), подпись не рвётся и при нехватке места уходит строкой ниже. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 2, marginTop: 12 }}>
+                <span className="lf-num lf-big" style={{ fontSize: 46, flex: 'none', paddingInlineEnd: '0.04em', color: sumFree > 0 ? 'var(--brand-green-ink)' : 'var(--lf-muted)' }}>{sumFree}</span>
+                <span className="lf-kicker" style={{ whiteSpace: 'nowrap' }}>свободно из {sumTotal}</span>
             </div>
             {fresh && <div className="lf-label" style={{ marginTop: 2 }}>{fresh}</div>}
             {hall ? (
@@ -76,7 +78,7 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
                 {free.zones.map((z) => {
                     const label = `${z.name}: свободно ${z.available} из ${z.total}`;
                     const count = (
-                        <span style={{ whiteSpace: 'nowrap', fontSize: 15, fontWeight: 700, color: z.available > 0 ? 'var(--lf-ink)' : 'var(--lf-muted)' }}>
+                        <span style={{ whiteSpace: 'nowrap', flex: 'none', fontSize: 15, fontWeight: 700, color: z.available > 0 ? 'var(--lf-ink)' : 'var(--lf-muted)' }}>
                             {z.available > 0 ? <><span className="lf-num" style={{ color: 'var(--brand-green-ink)' }}>{z.available}</span> из {z.total}</> : 'всё занято'}
                         </span>
                     );
@@ -92,7 +94,7 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
                     ) : (
                         <div key={z.name} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderTop: '1px solid var(--lf-line)' }}>
                             <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-                                <span style={{ flexGrow: 1, fontSize: 17, minWidth: 0 }}>{z.name}</span>
+                                <span style={{ flexGrow: 1, fontSize: 17, minWidth: 0, overflowWrap: 'anywhere' }}>{z.name}</span>
                                 {count}
                             </div>
                             {showSpecs && <ZoneSpecs specs={z.specs} />}
