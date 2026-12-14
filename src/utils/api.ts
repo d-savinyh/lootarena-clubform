@@ -247,20 +247,20 @@ async function callPublicAPI(action: string, data: Record<string, any> = {}, tim
             ...(ctrl ? { signal: ctrl.signal } : {}),
         });
     } catch (e) {
-        throw new PublicApiError('network', e instanceof Error ? e.message : String(e));
-    } finally {
         if (timer) clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-        throw new PublicApiError('server', `API error: ${response.status}`);
+        throw new PublicApiError('network', e instanceof Error ? e.message : String(e));
     }
 
     try {
+        if (!response.ok) throw new PublicApiError('server', `API error: ${response.status}`);
+        // Срок держим и на чтение тела: на обрезанном интернете заголовки приходят, а тело зависает — без этого крутилка вечная.
         return await response.json();
     } catch (e) {
-        // Ответ оборвался на середине (тот же обрезанный интернет) или пришёл не JSON.
-        throw new PublicApiError('server', e instanceof Error ? e.message : String(e));
+        if (e instanceof PublicApiError) throw e;
+        // Ответ оборвался на середине / не JSON / тело не дочитали за срок.
+        throw new PublicApiError(ctrl?.signal.aborted ? 'network' : 'server', e instanceof Error ? e.message : String(e));
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 }
 
