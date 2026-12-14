@@ -87,11 +87,19 @@ git push && git push --tags
 
 ### 6. Отправь уведомление в Telegram
 
+С 04.12.2026 вебхук закрыт секретом (заголовок `x-webhook-secret`): без него n8n отвечает **403 с пустым телом**, и уведомление молча не уходит. Секрет берём из `.env` этого репозитория (`ERP_WEBHOOK_SECRET` или `VITE_WEBHOOK_SECRET`), а если его там нет, то `VITE_WEBHOOK_SECRET` из `.env` ЕРП (`~/Downloads/erp-loot-arena/.env`). Секрет не печатай и не коммить.
+
 ```bash
+SECRET=$(grep -hE '^(ERP_WEBHOOK_SECRET|VITE_WEBHOOK_SECRET)=.+' .env ~/Downloads/erp-loot-arena/.env 2>/dev/null | head -1 | cut -d= -f2- | tr -d "\"'\r")
+[ -n "$SECRET" ] || echo "❌ Секрет вебхука не найден: уведомление не уйдёт"
 curl -s -X POST "<project.n8n_url><project.deploy_webhook>" \
   -H "Content-Type: application/json" \
-  -d "{\"message\": \"⚠️ <b>ROLLBACK ${project.name} v${VERSION}</b>\n\nОткат к <предыдущий_тег>\nПричина: <описание>\n\n📅 $(date '+%Y-%m-%d %H:%M')\", \"version\": \"v${VERSION}\", \"applicationId\": \"<project.dokploy_app_id>\"}"
+  -H "x-webhook-secret: $SECRET" \
+  -d "{\"message\": \"⚠️ <b>ROLLBACK ${project.name} v${VERSION}</b>\n\nОткат к <предыдущий_тег>\nПричина: <описание>\n\n📅 $(date '+%Y-%m-%d %H:%M')\", \"version\": \"v${VERSION}\", \"applicationId\": \"<project.dokploy_app_id>\"}" \
+  -w "\nHTTP %{http_code}\n"
 ```
+
+Проверь ответ: должно быть `HTTP 200` и `{"ok": true, "status": "waiting_for_deploy"}`. Любой другой ответ (403, пусто) значит, что уведомление НЕ придёт: разберись и отправь заново, не отчитывайся «уведомление отправлено».
 
 ### 7. Покажи итог
 
