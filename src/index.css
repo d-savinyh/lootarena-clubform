@@ -541,6 +541,64 @@
 .lf-retry { margin-top: var(--brand-space-5); min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--brand-radius-pill); background: color-mix(in srgb, var(--brand-on-photo) 12%, transparent); color: var(--brand-on-photo); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .lf-retry:active { transform: scale(.97); }
 
+/* ── Галерея каруселью (18.12.2026, «Сектор» п.7) ── */
+.lf-gal { display: flex; flex-direction: column; gap: var(--brand-space-3); }
+.lf-gal-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--brand-space-2); padding: 0 var(--brand-space-1); }
+.lf-gal-view { position: relative; }
+.lf-gal-track {
+  display: flex; gap: var(--brand-space-2); overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; border-radius: var(--brand-radius-inner);
+}
+.lf-gal-track::-webkit-scrollbar { display: none; }
+/* Кадр: на телефоне 86 % ширины — следующий выглядывает справа; одно фото — во всю ширину. */
+.lf-gal-slide {
+  position: relative; flex: 0 0 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; overflow: hidden; cursor: zoom-in;
+  border-radius: var(--brand-radius-inner); background: var(--lf-raised); scroll-snap-align: start;
+}
+.lf-gal-track.is-many .lf-gal-slide { flex-basis: 86%; }
+.lf-gal-track.is-tall .lf-gal-slide { aspect-ratio: 4 / 5; }
+.lf-gal-track.is-many.is-tall .lf-gal-slide { flex-basis: 80%; }
+.lf-gal-track.is-wide .lf-gal-slide, .lf-gal-track.is-many.is-wide .lf-gal-slide { flex-basis: 100%; aspect-ratio: 16 / 10; }
+.lf-gal-slide img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-select: none; user-select: none; }
+.lf-gal-count {
+  position: absolute; left: var(--brand-space-3); bottom: var(--brand-space-3); pointer-events: none;
+  padding: var(--brand-space-1) 10px; border-radius: var(--brand-radius-pill);
+  background: var(--brand-scrim-photo); color: var(--brand-on-photo);
+  font: 600 var(--brand-type-label-size) / 1.2 var(--brand-font-sans); font-variant-numeric: tabular-nums;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+/* Стрелки — только мышью (на телефоне листают пальцем). */
+.lf-gal-arrow, .lf-lb-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: none; place-items: center;
+  border: 0; border-radius: var(--brand-radius-pill); background: var(--brand-scrim-photo); color: var(--brand-on-photo); cursor: pointer;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity var(--brand-dur-fast) var(--brand-ease-out);
+}
+.lf-gal-arrow.is-prev { left: var(--brand-space-3); }
+.lf-gal-arrow.is-next { right: var(--brand-space-3); }
+.lf-gal-arrow:disabled, .lf-lb-arrow:disabled { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .lf-gal-arrow, .lf-lb-arrow { display: grid; } }
+.lf-gal-dots { display: flex; justify-content: center; gap: 6px; }
+.lf-gal-dots span { width: 6px; height: 6px; border-radius: var(--brand-radius-pill); background: color-mix(in srgb, var(--lf-ink) 25%, transparent); transition: width var(--brand-dur-fast) var(--brand-ease-out), background var(--brand-dur-fast) var(--brand-ease-out); }
+.lf-gal-dots span.is-on { width: 18px; background: var(--lf-ink); }
+/* Фото на весь экран: та же лента, кадр — во весь экран, фото целиком. */
+.lf-lb { position: fixed; inset: 0; z-index: 60; background: var(--brand-scrim-cut); animation: fade-in var(--brand-dur-fast) var(--brand-ease-out) both; }
+.lf-lb-track { display: flex; width: 100%; height: 100%; overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.lf-lb-track::-webkit-scrollbar { display: none; }
+.lf-lb-slide { flex: 0 0 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 64px var(--brand-space-4); scroll-snap-align: start; scroll-snap-stop: always; }
+.lf-lb-slide img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--brand-radius-panel); -webkit-user-select: none; user-select: none; }
+.lf-lb-arrow.is-prev { left: var(--brand-space-4); }
+.lf-lb-arrow.is-next { right: var(--brand-space-4); }
+.lf-lb-close {
+  position: absolute; top: calc(env(safe-area-inset-top) + var(--brand-space-3)); right: var(--brand-space-3); width: 44px; height: 44px;
+  display: grid; place-items: center; border: 0; border-radius: var(--brand-radius-pill);
+  background: var(--brand-scrim-photo); color: var(--brand-on-photo); cursor: pointer;
+}
+.lf-lb-count {
+  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 20px); text-align: center; pointer-events: none;
+  color: var(--brand-on-photo); font: 600 var(--brand-type-caption-size) / 1.2 var(--brand-font-sans); font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) { .lf-lb, .lf-gal-dots span, .lf-gal-arrow { animation: none; transition: none; } }
+
 /* ── Акции историями: лента ── */
 .lf-stories { gap: var(--brand-space-3); padding: 2px 4px 4px; margin: 0 -4px; }
 .lf-story {
