@@ -1,18 +1,25 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import ClubHeader from '../components/ClubHeader';
 import ClubPicker from '../components/ClubPicker';
 import OfferCard from '../components/OfferCard';
 import LeadForm from '../components/LeadForm';
 import SuccessScreen from '../components/SuccessScreen';
 import AgeGateScreen from '../components/AgeGateScreen';
-// Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен.
-const PageLanding = lazy(() => import('../components/page/PageLanding'));
-const ClubSelectScreen = lazy(() => import('../components/page/ClubSelectScreen'));
+import PageSkeleton from '../components/PageSkeleton';
+import { lazyRetry } from '../utils/recovery';
+import { dropLandingCache, readClubPageCache, readLandingCache, writeClubPageCache, writeLandingCache } from '../utils/landingCache';
+// Вид страницы (Лид-формы 2.0) — отдельным чанком: формам без темы он не нужен. Повтор и перезагрузка при
+// пропавшем после релиза чанке — lazyRetry. Загрузку чанка начинаем ВМЕСТЕ с запросом данных (см. эффект загрузки):
+// иначе цепочка «бандл → данные → чанк → фото» добавляла к первому показу ещё один круг по сети.
+const importPageLanding = () => import('../components/page/PageLanding');
+const importClubSelect = () => import('../components/page/ClubSelectScreen');
+const PageLanding = lazyRetry(importPageLanding);
+const ClubSelectScreen = lazyRetry(importClubSelect);
 import CookieBanner from '../components/CookieBanner';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import type { LandingPageDesign } from '../utils/page';
 import { onAccent as onAccentColor } from '../utils/onAccent';
-import { getLandingData, loadLanding, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
+import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
 import { CONSENT_VERSION } from '../utils/consent';
@@ -30,6 +37,8 @@ interface LandingPageProps {
 }
 
 type PageUtm = { source?: string; medium?: string; campaign?: string; content?: string; term?: string };
+/** Что форма отдаёт на отправку (LeadForm). */
+type SubmitForm = { name: string; phone: string; telegram?: string; hp?: string; formMs?: number };
 
 /** Метки страницы: свои utm_* из адреса, иначе — метки короткой ссылки канала. */
 const withLinkUtm = (fromUrl: PageUtm, link: LinkUtm | null): PageUtm =>
@@ -40,6 +49,16 @@ const withLinkUtm = (fromUrl: PageUtm, link: LinkUtm | null): PageUtm =>
         content: link.content || undefined,
         term: link.term || undefined,
     };
+
+/** Запустить в простое браузера (не позже timeoutMs) — счётчики рекламы не мешают первому показу. */
+const runWhenIdle = (run: () => void, timeoutMs = 2500) => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(run, { timeout: timeoutMs });
+    else window.setTimeout(run, 800);
+};
+
+/** Номер в форме переживает перезагрузку вкладки и обрыв (sessionStorage, только эта вкладка). */
+const phoneDraftKey = (slug: string) => `cf_phone_${slug}`;
 
 /** Хук для определения десктопного экрана */
 const useIsDesktop = (breakpoint = 1024) => {
@@ -86,6 +105,23 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // Почему страница не загрузилась (экран ошибки до лендинга) и счётчик «Повторить» — перезапуск загрузки.
     const [loadFailure, setLoadFailure] = useState<LandingFailure>();
     const [loadAttempt, setLoadAttempt] = useState(0);
+    // Повтор загрузки идёт (кнопка «Повторить» или авто-повтор по возврату сети): экран ошибки остаётся, кнопка крутится.
+    const [retrying, setRetrying] = useState(false);
+    // Загрузка дольше обычного: под скелетоном — «Медленный интернет…», чтобы гость не закрыл страницу.
+    const [slowNet, setSlowNet] = useState(false);
+    // Страница нарисована из кэша прошлого визита, а свежий ответ не пришёл — тихо повторим, когда вернётся сеть.
+    const [refreshPending, setRefreshPending] = useState(false);
+    // Просмотр и пиксели — один раз за загрузку страницы, хоть данные пришли из кэша, хоть из сети.
+    const viewSentRef = useRef(false);
+    // Запрос страницы идёт: авто-повтор (раз в 20 с, по сети, по возврату на вкладку) его не перебивает —
+    // иначе вторая попытка (до 16 с) обрывалась бы следующим тиком таймера и не доходила никогда.
+    const loadInFlightRef = useRef(false);
+    // Последние данные — для решения «страница уже на экране?» в асинхронной загрузке.
+    const landingRef = useRef<ClubLanding | null>(null);
+    landingRef.current = landing;
+    // Заявка, не ушедшая из-за отсутствия интернета: отправим сами, когда сеть вернётся (гость уже нажал кнопку).
+    const pendingResendRef = useRef<SubmitForm | null>(null);
+    const handleSubmitLatest = useRef<(d: SubmitForm) => Promise<void>>(async () => { /* до первого рендера */ });
     // Сетевая форма: филиал выбирает ГОСТЬ, и до выбора мы не знаем ни адреса, ни маски
     // телефона (валюта филиала), ни номинала подарка — поэтому выбор стоит ПЕРЕД контактами.
     const [selectedClub, setSelectedClub] = useState<LandingClub | null>(null);
@@ -144,62 +180,138 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             });
             return () => { cancelled = true; stop(); };
         }
-        const load = async () => {
+        let cancelled = false;
+        // Данные страницы: из кэша (сразу) или из сети. Вызывается и второй раз — свежий ответ поверх кэша.
+        const apply = (data: ClubLanding) => {
+            setLanding(data);
+            setLinkUtm(data.form.linkUtm || null);
+            const v = data.form.variant;
+            if (v) {
+                setVariant(v);
+                try { localStorage.setItem(`cf_variant_${slug}`, v); } catch { /* игнор */ }
+            }
+            // Набор из одного филиала выбирать не заставляем; выбор гостя переживает
+            // перезагрузку страницы (иначе возврат «назад» стирает шаг и путает).
+            const nc = data.form.clubs || null;
+            if (data.form.isNetwork && nc && nc.length) {
+                // Ссылка с клубом (?club=<id>) пропускает экран выбора; чужой id просто не найдётся.
+                const fromUrl = params.get('club');
+                let restored: LandingClub | null = fromUrl ? nc.find(c => c.id === fromUrl.toLowerCase()) || null : null;
+                if (!restored) try {
+                    const saved = sessionStorage.getItem(`cf_club_${slug}`);
+                    restored = saved ? nc.find(c => c.id === saved) || null : null;
+                } catch { /* нет sessionStorage */ }
+                // Свежий ответ поверх кэша: выбранный гостем филиал остаётся, но берётся из нового списка (подарок, свободно).
+                setSelectedClub((prev) => (prev ? nc.find(c => c.id === prev.id) ?? null : null) || restored || (nc.length === 1 ? nc[0] : null));
+                // Сетевая форма начинается с выбора клуба, а вид страницы понадобится после выбора — догружаем в простое,
+                // пока гость смотрит список (выбор клуба → страница без ожидания чанка).
+                if (data.form.page) runWhenIdle(() => { void importPageLanding().catch(() => { /* повторит lazyRetry */ }); });
+            }
+        };
+        // Просмотр, событие page_view и пиксели — по подтверждённой форме: по свежему ответу, а по кэшу — только если
+        // свежий не пришёл (иначе снятой форме засчитывался бы просмотр до «Страница не найдена»). Один раз за загрузку.
+        const sendView = (data: ClubLanding) => {
+            if (viewSentRef.current) return;
+            viewSentRef.current = true;
+            const v = data.form.variant;
+            // Первый просмотр уходит в этом же тике — метки ссылки берём из ответа, а не из состояния.
+            const viewUtm = withLinkUtm(urlUtm, data.form.linkUtm || null);
+            trackView(data.form.id, viewUtm, v, rawUtm);
+            // Пиксели рекламных систем (по ID) + поведенческое событие просмотра
+            // Счётчики рекламных систем — только с согласия: «Принять» сохранено раньше или нажато на плашке ниже.
+            // Скрипты счётчиков (Метрика, VK, gtag) — в простое, после первого показа: они не делят канал с фото оффера.
+            if (readCookieChoice() === 'accept') runWhenIdle(() => injectPixels(data.form.tracking, data.form.id, readCookieWebvisorSeen()));
+            trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
+            // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
+        };
+
+        // Повторный вход: страница прошлого визита — сразу, без скелетона. Только на первой загрузке:
+        // «Повторить» и авто-повтор идут в сеть.
+        const cached = loadAttempt === 0 ? readLandingCache(slug, link) : null;
+
+        // Чанк выбора клуба (2 КБ) — параллельно с данными, пока сервер готовит ответ (канал в эти 0,3–0,7 с простаивает):
+        // цепочка «бандл → данные → чанк» добавляла круг по сети к первому экрану сетевой формы (Slow 3G: 4,2 → 3,6 с).
+        // Чанк вида страницы (12 КБ) так же рано — только если из кэша известно, что он нужен первым экраном: вслепую
+        // он отнимал канал у ответа формы без темы и у сетевой (замер 18.12.2026: +0,1 с к первому экрану).
+        void importClubSelect().catch(() => { /* повторит lazyRetry при показе */ });
+        if (cached?.form.page) void importPageLanding().catch(() => { /* повторит lazyRetry при показе */ });
+
+        if (cached) {
+            apply(cached);
+            setIsLoading(false);
+        }
+        const slowTimer = window.setTimeout(() => { if (!cancelled) setSlowNet(true); }, 6000);
+
+        loadInFlightRef.current = true;
+        void (async () => {
             try {
                 let stored: string | undefined;
                 try { stored = localStorage.getItem(`cf_variant_${slug}`) || undefined; } catch { /* нет localStorage */ }
-                // Нет связи или сбой сервера — ещё две тихие попытки (через 1,5 и 3 с), «формы нет» — сразу.
-                // На обрезанном мобильном интернете первый запрос часто теряется, второй проходит.
-                let res = await loadLanding(slug, stored, link);
-                for (const wait of [1500, 3000]) {
-                    if (res.data || res.failure === 'not_found') break;
-                    await new Promise((r) => setTimeout(r, wait));
-                    res = await loadLanding(slug, stored, link);
-                }
-                const data = res.data;
-                if (data) {
+                // Нет связи или сбой сервера — ещё попытки со всё бо́льшим сроком, «формы нет» — сразу (api.ts).
+                // Повтор с экрана ошибки — две попытки: экран уже открыт, гость ждёт кнопку.
+                const res = await loadLandingResilient(slug, stored, link, undefined, loadAttempt === 0 ? undefined : [10000, 16000], () => cancelled);
+                if (cancelled) return;
+                if (res.data) {
+                    writeLandingCache(slug, link, res.raw);
                     setLoadFailure(undefined);
-                    setLanding(data);
-                    setLinkUtm(data.form.linkUtm || null);
-                    // Первый просмотр уходит в этом же тике — метки ссылки берём из ответа, а не из состояния.
-                    const viewUtm = withLinkUtm(urlUtm, data.form.linkUtm || null);
-                    const v = data.form.variant;
-                    if (v) {
-                        setVariant(v);
-                        try { localStorage.setItem(`cf_variant_${slug}`, v); } catch { /* игнор */ }
-                    }
-                    // Набор из одного филиала выбирать не заставляем; выбор гостя переживает
-                    // перезагрузку страницы (иначе возврат «назад» стирает шаг и путает).
-                    const nc = data.form.clubs || null;
-                    if (data.form.isNetwork && nc && nc.length) {
-                        // Ссылка с клубом (?club=<id>) пропускает экран выбора; чужой id просто не найдётся.
-                        const fromUrl = params.get('club');
-                        let restored: LandingClub | null = fromUrl ? nc.find(c => c.id === fromUrl.toLowerCase()) || null : null;
-                        if (!restored) try {
-                            const saved = sessionStorage.getItem(`cf_club_${slug}`);
-                            restored = saved ? nc.find(c => c.id === saved) || null : null;
-                        } catch { /* нет sessionStorage */ }
-                        setSelectedClub(restored || (nc.length === 1 ? nc[0] : null));
-                    }
-                    trackView(data.form.id, viewUtm, v, rawUtm);
-                    // Пиксели рекламных систем (по ID) + поведенческое событие просмотра
-                    // Счётчики рекламных систем — только с согласия: «Принять» сохранено раньше или нажато на плашке ниже.
-                    if (readCookieChoice() === 'accept') injectPixels(data.form.tracking, data.form.id, readCookieWebvisorSeen());
-                    trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
-                    // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
+                    setError(undefined);
+                    setRefreshPending(false);
+                    apply(res.data);
+                    sendView(res.data);
+                } else if (res.failure === 'not_found') {
+                    // Форму сняли или удалили: кэш прошлого визита больше не показываем.
+                    dropLandingCache(slug);
+                    setLanding(null);
+                    setLoadFailure('not_found');
+                    setError('Страница не найдена');
+                } else if (cached || landingRef.current) {
+                    // Страница уже на экране (из кэша) — оставляем её, свежий ответ возьмём, когда вернётся сеть.
+                    setRefreshPending(true);
+                    const shown = landingRef.current || cached;
+                    if (shown) sendView(shown);
                 } else {
-                    setLoadFailure(res.failure || 'not_found');
+                    setLoadFailure(res.failure || 'network');
                     setError('Страница не найдена');
                 }
-            } catch {
-                setLoadFailure('server');
-                setError('Страница не найдена');
+            } catch (e) {
+                // Сбой разбора/отрисовки данных не должен оставлять вечный скелетон: экран ошибки с авто-повтором.
+                console.error('[clubform] load failed:', e);
+                if (!cancelled && !landingRef.current) { setLoadFailure('server'); setError('Страница не найдена'); }
             } finally {
-                setIsLoading(false);
+                window.clearTimeout(slowTimer);
+                if (!cancelled) {
+                    loadInFlightRef.current = false;
+                    setSlowNet(false);
+                    setRetrying(false);
+                    setIsLoading(false);
+                }
             }
-        };
-        load();
+        })();
+        return () => { cancelled = true; window.clearTimeout(slowTimer); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- перезапуск только по slug и «Повторить»; метки и параметры адреса не меняются
     }, [slug, loadAttempt]);
+
+    // Нет связи / сбой сервера: повторяем сами — по возврату сети, по возврату на вкладку и раз в 20 с,
+    // пока экран ошибки открыт и вкладка видна. Гость, открывший ссылку в метро, увидит форму без нажатий.
+    // Страница из кэша без свежего ответа — повтор только по сети и возврату на вкладку, без таймера.
+    const needAutoRetry = (!landing && (loadFailure === 'network' || loadFailure === 'server')) || refreshPending;
+    useEffect(() => {
+        if (!needAutoRetry || IS_PREVIEW) return;
+        const retry = () => {
+            if (document.visibilityState !== 'visible' || navigator.onLine === false || loadInFlightRef.current) return;
+            setRetrying(true);
+            setLoadAttempt((n) => n + 1);
+        };
+        const onVisible = () => { if (document.visibilityState === 'visible') retry(); };
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', onVisible);
+        const timer = !landing ? window.setInterval(retry, 20000) : undefined;
+        return () => {
+            window.removeEventListener('online', retry);
+            document.removeEventListener('visibilitychange', onVisible);
+            if (timer) window.clearInterval(timer);
+        };
+    }, [needAutoRetry, landing, loadAttempt]);
 
     // Сетевая форма с новым видом: выбран клуб, а его страницы ещё нет — берём get_landing с этим клубом
     // (сервер проверит, что клуб есть в списке формы). Вариант A/B — тот же, что у первого ответа.
@@ -207,9 +319,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     useEffect(() => {
         if (!netPageClubId || netPageClubId in clubPages) return;
         let cancelled = false;
-        void getLandingData(slug, landing?.form.variant, link, netPageClubId).then((d) => {
+        // Страница этого филиала из прошлого визита — сразу; свежая подменит её, когда придёт.
+        const cachedPage = readClubPageCache(slug, netPageClubId);
+        if (cachedPage) setClubPages((m) => ({ ...m, [netPageClubId]: cachedPage }));
+        void loadLandingResilient(slug, landing?.form.variant, link, netPageClubId, [8000, 14000], () => cancelled).then((res) => {
             if (cancelled) return;
-            setClubPages((m) => ({ ...m, [netPageClubId]: d?.form.page ?? null }));
+            if (res.data) writeClubPageCache(slug, netPageClubId, (res.raw as { form?: { page?: unknown } } | undefined)?.form?.page);
+            // Не пришла — остаётся кэш, а без кэша страница остаётся сетевой (без живых блоков), как раньше.
+            if (res.data || !cachedPage) setClubPages((m) => ({ ...m, [netPageClubId]: res.data?.form.page ?? null }));
         });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- грузим один раз на клуб; landing/link не меняются после загрузки
@@ -292,7 +409,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         window.setTimeout(() => setClubHighlight(false), 2200);
     };
 
-    const handleSubmit = async (formData: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number }) => {
+    const handleSubmit = async (formData: SubmitForm) => {
         if (!landing || isSubmitting) return;
         if (landing.form.isNetwork && !selectedClub) { focusClubPicker(); return; }
         // Блок повторной отправки: заявка уже принята — просто показываем экран успеха, новую заявку не шлём
@@ -337,6 +454,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             };
 
             let result = await submitLead(payload);
+            pendingResendRef.current = null;
 
             // Сервер счёл отправку подозрительной (скорость заполнения / всплеск с одного IP)
             // и просит капчу. Прогоняем невидимую проверку и отправляем ту же заявку с токеном.
@@ -362,6 +480,20 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 return;
             }
 
+            // Заявка не дошла или ответ потерялся (submitLead уже сделал тихий повтор). Номер остаётся в поле;
+            // повтор не создаст вторую заявку — сервер склеивает один номер в одну форму за 30 минут.
+            if (!result.ok && result.failure) {
+                const offline = navigator.onLine === false;
+                if (offline) pendingResendRef.current = formData;
+                setSubmitError(offline
+                    ? 'Нет интернета. Заявка уйдёт сама, как только связь вернётся, — не закрывайте страницу.'
+                    : result.failure === 'network'
+                        ? 'Не удалось связаться с сервером. Проверьте интернет и нажмите ещё раз — вторая заявка не создастся.'
+                        : 'Сервер не ответил. Нажмите ещё раз через минуту — вторая заявка не создастся.');
+                trackEvent(landing.form.id, 'submit_error', { error: offline ? 'offline' : result.failure }, { variant, utm });
+                return;
+            }
+
             if (!result.ok && result.error === 'too_many_requests') {
                 setSubmitError('Слишком много заявок с этого устройства. Попробуйте через 10 минут или позвоните в клуб.');
                 trackEvent(landing.form.id, 'submit_error', { error: 'too_many_requests' }, { variant, utm });
@@ -374,6 +506,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 setSubmitMeta({ duplicate: result.duplicate, prevGiftState: result.prevGiftState, ineligibleBy: result.ineligibleBy, ineligibleReasons: result.ineligibleReasons, clubPromoCount: result.clubPromoCount });
                 setSubmitted(true);
                 setShowSuccess(true);
+                try { sessionStorage.removeItem(phoneDraftKey(slug)); } catch { /* нет sessionStorage */ }
                 // Конверсия «лид» во все подключённые пиксели + поведенческое событие
                 const paidGift = selectedClub?.gift ?? landing.form.gift;
                 fireLeadConversion(landing.form.tracking, Number(paidGift?.reward_meta?.bonus_amount) || undefined);
@@ -383,28 +516,35 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 trackEvent(landing.form.id, 'submit_error', { error: result.error || '' }, { variant, utm });
             }
         } catch {
-            setError('Произошла ошибка. Попробуйте ещё раз.');
+            setSubmitError('Произошла ошибка. Нажмите ещё раз — вторая заявка не создастся.');
         } finally {
             setIsSubmitting(false);
         }
     };
+    handleSubmitLatest.current = handleSubmit;
 
-    // ── Лоадер ──
-    if (isLoading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center">
-                <div className="flex flex-col items-center gap-4">
-                    <div className="w-10 h-10 border-2 border-white/8 border-t-white/40 rounded-full animate-spin" />
-                    <span className="text-xs text-white/20 font-medium tracking-[0.15em] uppercase">Загрузка</span>
-                </div>
-            </div>
-        );
-    }
+    // Связь вернулась, а гость уже нажимал «Забрать» без интернета — отправляем ту заявку сами.
+    useEffect(() => {
+        const onOnline = () => {
+            const pending = pendingResendRef.current;
+            if (!pending || submittedRef.current) return;
+            pendingResendRef.current = null;
+            setSubmitError(undefined);
+            void handleSubmitLatest.current(pending);
+        };
+        window.addEventListener('online', onOnline);
+        return () => window.removeEventListener('online', onOnline);
+    }, []);
+
+    // ── Загрузка: скелетон страницы (тот же, что в index.html до старта бандла — подмена без мигания) ──
+    // key: React не должен переиспользовать узлы скелетона под страницу — иначе Chrome засчитывает «прыжок»
+    // всей страницы в CLS (крутилка «Загрузка» в старом виде давала CLS 0,46, Lighthouse 18.12.2026).
+    if (isLoading) return <PageSkeleton key="skeleton" slow={slowNet} />;
 
     // ── Ошибка ──
     if (error && !landing) {
         return (
-            <div className="min-h-screen flex items-center justify-center px-6">
+            <div key="load-error" className="min-h-screen flex items-center justify-center px-6">
                 <div className="text-center">
                     <div className="w-20 h-20 rounded-[22px] bg-white/3 flex items-center justify-center mx-auto mb-5">
                         <svg className="w-9 h-9 text-white/15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -424,10 +564,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             <button
                                 type="button"
                                 className="lf-retry"
-                                onClick={() => { setError(undefined); setLoadFailure(undefined); setIsLoading(true); setLoadAttempt((n) => n + 1); }}
+                                disabled={retrying}
+                                aria-busy={retrying || undefined}
+                                onClick={() => { setRetrying(true); setLoadAttempt((n) => n + 1); }}
                             >
-                                Повторить
+                                {retrying ? 'Подключаемся…' : 'Повторить'}
                             </button>
+                            <p className="text-xs text-white/25 max-w-[300px] mx-auto mt-3">
+                                Страница откроется сама, когда связь вернётся
+                            </p>
                         </>
                     ) : (
                         <>
@@ -587,7 +732,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         const accentSel = page.accent || brandColor;
         return (
             <>
-                <Suspense fallback={<div className={`min-h-screen ${page.theme === 'light' ? 'surface-always-light' : 'surface-always-dark'}`} style={{ background: 'var(--brand-night)' }} />}>
+                <Suspense fallback={<PageSkeleton key="skeleton-chunk" light={page.theme === 'light'} />}>
                     <ClubSelectScreen
                         clubs={netClubs}
                         networkName={landing.club.name}
@@ -609,7 +754,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         const accent = page.accent || brandColor;
         return (
             <>
-                <Suspense fallback={<div className={`min-h-screen ${page.theme === 'light' ? 'surface-always-light' : 'surface-always-dark'}`} style={{ background: 'var(--brand-night)' }} />}>
+                <Suspense fallback={<PageSkeleton key="skeleton-chunk" light={page.theme === 'light'} />}>
                 <PageLanding
                     page={page}
                     club={club}
@@ -649,6 +794,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             clubAddress={club.address}
                             currency={club.currency}
                             onSubmit={handleSubmit}
+                            draftKey={phoneDraftKey(slug)}
                             isLoading={isSubmitting}
                             ctaText={ctaText}
                             onEvent={track}
@@ -741,6 +887,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                                 clubAddress={club.address}
                                 currency={club.currency}
                                 onSubmit={handleSubmit}
+                                draftKey={phoneDraftKey(slug)}
                                 isLoading={isSubmitting}
                                 ctaText={ctaText}
                                 onEvent={track}
@@ -843,6 +990,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                             clubAddress={club.address}
                             currency={club.currency}
                             onSubmit={handleSubmit}
+                            draftKey={phoneDraftKey(slug)}
                             isLoading={isSubmitting}
                             ctaText={ctaText}
                             onEvent={track}

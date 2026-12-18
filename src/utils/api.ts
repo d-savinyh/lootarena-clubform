@@ -214,6 +214,8 @@ export interface SubmitResult {
     ineligibleReasons?: IneligibleReason[];
     /** Сколько миссий клуба открыто в Loot Arena прямо сейчас — факт о клубе, не о госте. */
     clubPromoCount?: number;
+    /** Заявка не дошла или ответ потерялся: `network` — нет связи / не дождались, `server` — сервер ответил ошибкой. */
+    failure?: 'network' | 'server';
 }
 
 // Только разработка: `?dev_offline` — страница без сети (см. pageDevFixture.devOfflineAnswer).
@@ -227,14 +229,20 @@ export type LandingFailure = 'not_found' | 'network' | 'server';
 /** Ошибка вызова ручки с причиной: `network` — запрос не дошёл или не вернулся вовремя, `server` — ответ не 2xx. */
 class PublicApiError extends Error {
     readonly kind: Exclude<LandingFailure, 'not_found'>;
-    constructor(kind: Exclude<LandingFailure, 'not_found'>, message: string) {
+    readonly status?: number;
+    constructor(kind: Exclude<LandingFailure, 'not_found'>, message: string, status?: number) {
         super(message);
         this.kind = kind;
+        this.status = status;
     }
 }
 
-// Вызов публичного n8n webhook. timeoutMs — только для загрузки страницы: при «белых списках» мобильного
-// интернета пакеты молча теряются, и без своего срока fetch висит до минуты на крутилке (Сектор, 09.12.2026).
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+// Вызов публичного n8n webhook. timeoutMs — свой срок запроса: при «белых списках» мобильного интернета пакеты
+// молча теряются, и без своего срока fetch висит до минуты на крутилке (Сектор, 09.12.2026). Без срока — только
+// маячок просмотра (track_view), ему висеть не страшно.
 async function callPublicAPI(action: string, data: Record<string, any> = {}, timeoutMs?: number): Promise<any> {
     if (DEV_OFFLINE) return (await import('./pageDevFixture')).devOfflineAnswer(action);
     if (IS_PREVIEW_PAGE && action !== 'get_landing') return action === 'submit_lead' ? { ok: true, giftStatus: 'inventory' } : { ok: true };
@@ -253,7 +261,7 @@ async function callPublicAPI(action: string, data: Record<string, any> = {}, tim
     }
 
     try {
-        if (!response.ok) throw new PublicApiError('server', `API error: ${response.status}`);
+        if (!response.ok) throw new PublicApiError('server', `API error: ${response.status}`, response.status);
         // Срок держим и на чтение тела: на обрезанном интернете заголовки приходят, а тело зависает — без этого крутилка вечная.
         return await response.json();
     } catch (e) {
@@ -294,35 +302,96 @@ export async function getLandingData(slug: string, variant?: string, link?: stri
     return (await loadLanding(slug, variant, link, club)).data;
 }
 
-/** Срок одного запроса страницы: обычный ответ — 0,3–0,5 с, на плохом мобильном — до нескольких секунд. */
+/** Срок одного запроса страницы: обычный ответ — 0,3–0,7 с (страница филиала ~30 КБ), на плохом мобильном — секунды. */
 const LANDING_TIMEOUT_MS = 12000;
 
-/** Как getLandingData, но с причиной отказа: экран ошибки различает «формы нет» и «нет связи». */
-export async function loadLanding(slug: string, variant?: string, link?: string, club?: string): Promise<{ data: ClubLanding | null; failure?: LandingFailure }> {
+/**
+ * Ответ get_landing → данные страницы: нормализация полей НОВЫМИ объектами (сырой ответ кладётся в кэш
+ * как есть, `landingCache.ts`). null — формы нет (снята, удалена, чужой slug).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- разбор недоверенного JSON: поля проверяют нормализаторы
+export function landingFromRaw(res: any): ClubLanding | null {
+    const data = Array.isArray(res) ? res[0] : res;
+    // club обязателен: без него страница падала бы на `landing.club.name` — честнее «формы нет» (ручка отдаёт club всегда).
+    if (!data || typeof data !== 'object' || data.error || !data.form || !data.club) return null;
+    return {
+        ...data,
+        form: {
+            ...data.form,
+            ageGate: normalizeAgeGate(data.form.ageGate),
+            page: normalizePage(data.form.page),
+            linkUtm: normalizeLinkUtm(data.form.linkUtm),
+            clubs: Array.isArray(data.form.clubs) ? data.form.clubs.map(normalizeClubExtra) : data.form.clubs,
+        },
+    };
+}
+
+/** Как getLandingData, но с причиной отказа (экран ошибки различает «формы нет» и «нет связи») и сырым ответом для кэша. */
+export async function loadLanding(slug: string, variant?: string, link?: string, club?: string, timeoutMs = LANDING_TIMEOUT_MS): Promise<{ data: ClubLanding | null; raw?: unknown; failure?: LandingFailure }> {
     try {
-        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, page_v: 2, ...(link ? { link } : {}), ...(club ? { club } : {}) }, LANDING_TIMEOUT_MS);
+        const res = await callPublicAPI('get_landing', { slug, variant, with_adult: true, page_v: 2, ...(link ? { link } : {}), ...(club ? { club } : {}) }, timeoutMs);
         // n8n может вернуть массив или объект
-        const data = Array.isArray(res) ? res[0] : res;
-        if (!data || data.error || !data.form) return { data: null, failure: 'not_found' };
-        data.form.ageGate = normalizeAgeGate(data.form.ageGate);
-        data.form.page = normalizePage(data.form.page);
-        data.form.linkUtm = normalizeLinkUtm(data.form.linkUtm);
-        if (Array.isArray(data.form.clubs)) data.form.clubs = data.form.clubs.map(normalizeClubExtra);
+        const raw = Array.isArray(res) ? res[0] : res;
+        const data = landingFromRaw(raw);
+        if (!data) return { data: null, failure: 'not_found' };
         if (import.meta.env.DEV) {
             const t = new URLSearchParams(window.location.search).get('dev_page');
             if (t) data.form.page = normalizePage((await import('./pageDevFixture')).pageDevFixture(t));
         }
-        return { data };
+        return { data, raw };
     } catch (e) {
         console.error('getLandingData error:', e);
         return { data: null, failure: e instanceof PublicApiError ? e.kind : 'server' };
     }
 }
 
-// Отправить заявку
+/**
+ * Загрузка страницы с повторами. Срок попытки растёт: на обрезанном мобильном интернете первый запрос
+ * часто теряется (короткий срок — быстрее повтор), а медленный ответ дотягивается со второй-третьей.
+ * «Формы нет» — сразу, без повторов. Без сети попытки не жжём: ответ — «нет связи», повтор — по событию online.
+ */
+export async function loadLandingResilient(
+    slug: string, variant: string | undefined, link: string | undefined, club: string | undefined,
+    attemptsMs: number[] = [7000, 11000, 16000], isCancelled: () => boolean = () => false,
+): Promise<{ data: ClubLanding | null; raw?: unknown; failure?: LandingFailure }> {
+    let res: Awaited<ReturnType<typeof loadLanding>> = { data: null, failure: 'network' };
+    for (let i = 0; i < attemptsMs.length; i++) {
+        if (i > 0) {
+            if (isOffline()) break;
+            await sleep(i === 1 ? 800 : 2000);
+        }
+        if (isCancelled()) break;
+        res = await loadLanding(slug, variant, link, club, attemptsMs[i]);
+        if (res.data || res.failure === 'not_found') break;
+    }
+    return res;
+}
+
+/** Сроки отправки заявки: первая попытка — обычно 1–2 с, под нагрузкой (рассылка на 10 000 номеров) дольше;
+ *  тихий повтор короче, чтобы кнопка не крутилась больше ~35 с. */
+const SUBMIT_TIMEOUTS_MS = [20000, 12000];
+
+// Отправить заявку. Обрыв посреди отправки неотличим от «не дошла»: запрос мог не уйти, а мог дойти и потерять
+// ответ. Поэтому — один тихий повтор, и он безопасен: сервер (clubform_submit_lead) склеивает заявки одного номера
+// в одну форму за 30 минут под advisory-lock по форме и номеру — второй запрос вернёт ту же заявку с duplicate,
+// а не создаст новую и не выдаст второй подарок.
 export async function submitLead(data: LeadSubmission): Promise<SubmitResult> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ответ n8n разбирается по полям ниже
+    let res: any;
+    for (let attempt = 0; ; attempt++) {
+        try {
+            res = await callPublicAPI('submit_lead', data, SUBMIT_TIMEOUTS_MS[attempt]);
+            break;
+        } catch (e) {
+            const kind = e instanceof PublicApiError ? e.kind : 'server';
+            console.error('submitLead error:', e);
+            // Повтор проходит антиспам сервера раньше проверки дубля: на общем IP оператора он может попросить капчу —
+            // её LandingPage проходит так же, как на первой отправке.
+            if (attempt === 0 && !isOffline()) { await sleep(1500); continue; }
+            return { ok: false, failure: kind, error: kind === 'network' ? 'network' : 'server' };
+        }
+    }
     try {
-        const res = await callPublicAPI('submit_lead', data);
         const result = Array.isArray(res) ? res[0] : res;
         return {
             ok: result?.ok ?? true,
@@ -341,7 +410,7 @@ export async function submitLead(data: LeadSubmission): Promise<SubmitResult> {
         };
     } catch (e) {
         console.error('submitLead error:', e);
-        return { ok: false, error: 'Ошибка отправки. Попробуйте ещё раз.' };
+        return { ok: false, failure: 'server', error: 'server' };
     }
 }
 

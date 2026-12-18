@@ -1,12 +1,13 @@
-import { Suspense, lazy } from 'react'
+import { Suspense } from 'react'
 import LandingPage from './pages/LandingPage'
+import { lazyRetry } from './utils/recovery'
 
 import './index.css'
 
 // Страница турнира грузится отдельным чанком: стартовый бандл лид-форм не растёт (check:bundle).
-const TournamentPage = lazy(() => import('./pages/TournamentPage'))
+const TournamentPage = lazyRetry(() => import('./pages/TournamentPage'))
 // Плашка превью ЕРП — только на /__preview, гостю в стартовый чанк не нужна.
-const PreviewNote = lazy(() => import('./components/PreviewNote'))
+const PreviewNote = lazyRetry(() => import('./components/PreviewNote'))
 const IS_PREVIEW = window.location.pathname.replace(/\/+$/, '') === '/__preview'
 
 // Токен турнира — 32 hex (trn_tournaments.public_token). Маршрут сверяем ДО вычисления slug формы.
