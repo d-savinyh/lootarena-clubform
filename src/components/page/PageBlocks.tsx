@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LandingPageDesign, PageClub, PageHall, PageTheme } from '../../utils/page';
 import { formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
@@ -120,9 +120,10 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
                 <span className="lf-label">обновляются сами</span>
             </div>
             {zones.map((z) => (
+                // Цена — одной строкой («Сектор» 18.12.2026: при длинной зоне «от 99 ₽/ч» ломалось столбиком в три строки).
                 <div key={z.zone} style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '10px 0', borderTop: '1px solid var(--lf-line)' }}>
-                    <span style={{ flexGrow: 1, fontSize: 17 }}>{z.zone}</span>
-                    <span className="lf-num" style={{ fontSize: 17, textAlign: 'right' }}>
+                    <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 17, overflowWrap: 'anywhere' }}>{z.zone}</span>
+                    <span className="lf-num" style={{ flex: 'none', fontSize: 17, textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {z.hourFrom !== null
                             ? `от ${formatMoney(z.hourFrom, cur)}/ч`
                             : z.packetFrom ? `от ${formatMoney(z.packetFrom.price, cur)} за ${formatMinutes(z.packetFrom.minutes)}` : ''}
@@ -138,14 +139,14 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
                 <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {zones.map((z) => (
                         <div key={z.zone}>
-                            <div className="lf-kicker" style={{ marginBottom: 6 }}>{z.zone}</div>
+                            <div className="lf-kicker" style={{ marginBottom: 6, overflowWrap: 'anywhere' }}>{z.zone}</div>
                             {z.items.map((p, i) => (
                                 <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid var(--lf-line)' }}>
-                                    <div style={{ flexGrow: 1, minWidth: 0 }}>
+                                    <div style={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                                         <div style={{ fontSize: 15, fontWeight: 600 }}>{p.title}{p.minutes ? ` · ${formatMinutes(p.minutes)}` : ''}</div>
                                         {p.schedule && <div className="lf-label" style={{ marginTop: 2 }}>{p.schedule}</div>}
                                     </div>
-                                    <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                    <div style={{ flex: 'none', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>
                                         {formatMoney(p.price, p.currency || cur)}{p.minutes ? '' : '/ч'}
                                     </div>
                                 </div>
@@ -159,88 +160,166 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
 };
 
 // ─── Галерея ──────────────────────────────────────────────────────────────────
-const Lightbox: React.FC<{ images: string[]; index: number; onClose: () => void; onIndex: (i: number) => void }> = ({ images, index, onClose, onIndex }) => {
+// 18.12.2026 «Сектор» (п.7): фото — каруселью. Лента листается пальцем и «прилипает» к кадру, следующий кадр
+// выглядывает справа (видно, что листается), счётчик «3 / 12» на фото и точки под лентой; мышью — стрелки.
+// Нажатие — на весь экран, там тоже листается пальцем, стрелками и клавишами.
+
+/** Номер кадра, который сейчас у левого края ленты (с учётом scroll-padding); в конце ленты — последний. */
+const useSnapIndex = (ref: React.RefObject<HTMLDivElement | null>, count: number) => {
+    const [idx, setIdx] = useState(0);
     useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        let raf = 0;
+        const calc = () => {
+            raf = 0;
+            const pad = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
+            const x = el.scrollLeft;
+            let best = 0;
+            let bestD = Infinity;
+            Array.from(el.children).forEach((c, i) => {
+                const d = Math.abs((c as HTMLElement).offsetLeft - pad - x);
+                if (d < bestD) { bestD = d; best = i; }
+            });
+            if (count > 1 && x > 0 && x + el.clientWidth >= el.scrollWidth - 2) best = count - 1;
+            setIdx(best);
+        };
+        const onScroll = () => { if (!raf) raf = requestAnimationFrame(calc); };
+        el.addEventListener('scroll', onScroll, { passive: true });
+        calc();
+        return () => { el.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf); };
+    }, [ref, count]);
+    return idx;
+};
+
+const scrollToSlide = (el: HTMLDivElement | null, i: number, smooth = true) => {
+    const c = el?.children[i] as HTMLElement | undefined;
+    if (!el || !c) return;
+    const pad = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
+    el.scrollTo({ left: c.offsetLeft - pad, behavior: smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+};
+
+const ArrowGlyph: React.FC<{ dir: 1 | -1 }> = ({ dir }) => (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={dir > 0 ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
+    </svg>
+);
+
+const Lightbox: React.FC<{ images: string[]; index: number; onClose: (last: number) => void }> = ({ images, index, onClose }) => {
+    const rootRef = useRef<HTMLDivElement>(null);
+    const trackRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef<HTMLButtonElement>(null);
+    const idx = useSnapIndex(trackRef, images.length);
+    // Обработчик клавиш вешается один раз — текущий кадр и «закрыть» читает через ref.
+    const idxRef = useRef(idx);
+    const closeRefFn = useRef(onClose);
+    useEffect(() => { idxRef.current = idx; closeRefFn.current = onClose; });
+    const n = images.length;
+    // Открываемся сразу на нажатом фото, без прокрутки.
+    useLayoutEffect(() => { scrollToSlide(trackRef.current, index, false); }, [index]);
+    useEffect(() => {
+        const back = document.activeElement as HTMLElement | null;
+        closeRef.current?.focus();
         const onKey = (e: KeyboardEvent) => {
-            if (e.code === 'Escape') onClose();
-            if (e.code === 'ArrowRight') onIndex((index + 1) % images.length);
-            if (e.code === 'ArrowLeft') onIndex((index - 1 + images.length) % images.length);
+            if (e.key === 'Escape') closeRefFn.current(idxRef.current);
+            if (e.key === 'ArrowRight') scrollToSlide(trackRef.current, Math.min(idxRef.current + 1, n - 1));
+            if (e.key === 'ArrowLeft') scrollToSlide(trackRef.current, Math.max(idxRef.current - 1, 0));
+            // Окно модальное: Tab ходит только по его кнопкам (закрыть, ‹, ›), страница под затемнением недоступна.
+            if (e.key === 'Tab') {
+                const btns = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
+                    .filter((b) => b.offsetParent !== null);
+                if (!btns.length) return;
+                const at = btns.indexOf(document.activeElement as HTMLButtonElement);
+                e.preventDefault();
+                btns[(at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+            }
         };
         window.addEventListener('keydown', onKey);
         const prev = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-    }, [index, images.length, onClose, onIndex]);
+        return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; back?.focus?.({ preventScroll: true }); };
+    }, [n]);
     const arrow = (dir: 1 | -1) => (
-        <button type="button" aria-label={dir > 0 ? 'Следующее фото' : 'Предыдущее фото'}
-            onClick={(e) => { e.stopPropagation(); onIndex((index + dir + images.length) % images.length); }}
-            style={{ position: 'absolute', top: '50%', [dir > 0 ? 'right' : 'left']: 12, transform: 'translateY(-50%)', width: 48, height: 48, borderRadius: 999, border: 0, background: 'var(--brand-surface-glass)', color: 'var(--brand-on-photo)', fontSize: 22, cursor: 'pointer' }}>
-            {dir > 0 ? '›' : '‹'}
+        <button type="button" className={`lf-lb-arrow ${dir > 0 ? 'is-next' : 'is-prev'}`} aria-label={dir > 0 ? 'Следующее фото' : 'Предыдущее фото'}
+            disabled={dir > 0 ? idx >= n - 1 : idx <= 0}
+            onClick={() => scrollToSlide(trackRef.current, idx + dir)}>
+            <ArrowGlyph dir={dir} />
         </button>
     );
     return (
-        <div role="dialog" aria-modal="true" aria-label="Фото клуба" onClick={onClose}
-            style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--brand-scrim-cut)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <img src={images[index]} alt={`Фото клуба ${index + 1} из ${images.length}`} onClick={(e) => e.stopPropagation()}
-                style={{ maxWidth: '100%', maxHeight: '86vh', borderRadius: 20, objectFit: 'contain' }} />
-            {images.length > 1 && arrow(-1)}
-            {images.length > 1 && arrow(1)}
-            <button type="button" aria-label="Закрыть" onClick={onClose}
-                style={{ position: 'absolute', top: 16, right: 16, width: 44, height: 44, borderRadius: 999, border: 0, background: 'var(--brand-surface-glass)', color: 'var(--brand-on-photo)', fontSize: 20, cursor: 'pointer' }}>✕</button>
-            <div style={{ position: 'absolute', bottom: 20, left: 0, right: 0, textAlign: 'center', color: 'var(--brand-ink-muted)', fontSize: 14, fontWeight: 500 }}>{index + 1} / {images.length}</div>
+        <div ref={rootRef} className="lf-lb" role="dialog" aria-modal="true" aria-label="Фото клуба">
+            <div ref={trackRef} className="lf-lb-track" onClick={() => onClose(idx)}>
+                {images.map((src, i) => (
+                    <div key={src + i} className="lf-lb-slide">
+                        {/* Соседи текущего кадра грузятся сразу: в горизонтальной ленте не все браузеры подгружают ленивые заранее. */}
+                        <img src={src} alt={`Фото клуба ${i + 1} из ${n}`} loading={Math.abs(i - index) <= 1 || Math.abs(i - idx) <= 1 ? 'eager' : 'lazy'} decoding="async"
+                            draggable={false} onClick={(e) => e.stopPropagation()} />
+                    </div>
+                ))}
+            </div>
+            {n > 1 && arrow(-1)}
+            {n > 1 && arrow(1)}
+            <button ref={closeRef} type="button" className="lf-lb-close" aria-label="Закрыть" onClick={() => onClose(idx)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+            {n > 1 && <div className="lf-lb-count" aria-live="polite">{idx + 1} / {n}</div>}
         </div>
     );
 };
 
 export const GalleryBlock: React.FC<{ images: string[]; theme: PageTheme; desktop: boolean; onEvent?: Track }> = ({ images, theme, desktop, onEvent }) => {
     const [open, setOpen] = useState<number | null>(null);
+    const trackRef = useRef<HTMLDivElement>(null);
+    const n = images.length;
+    const idx = useSnapIndex(trackRef, n);
+    const many = n > 1;
+    // Цель последнего нажатия стрелки: пока лента плавно едет, idx ещё старый, и второй быстрый клик шёл бы в тот же кадр.
+    const aimRef = useRef<{ to: number; at: number } | null>(null);
+    const step = (dir: 1 | -1) => {
+        const aim = aimRef.current;
+        const from = aim && aim.to !== idx && Date.now() - aim.at < 700 ? aim.to : idx;
+        const to = Math.min(Math.max(from + dir, 0), n - 1);
+        aimRef.current = { to, at: Date.now() };
+        scrollToSlide(trackRef.current, to);
+    };
     const show = (i: number) => { setOpen(i); onEvent?.('page_gallery_open', { index: i }); };
-    const img = (src: string, i: number, style: React.CSSProperties) => (
-        <button key={src + i} type="button" onClick={() => show(i)} aria-label={`Открыть фото ${i + 1}`}
-            style={{ padding: 0, border: 0, background: 'var(--lf-raised)', borderRadius: 'var(--brand-radius-inner)', overflow: 'hidden', cursor: 'zoom-in', ...style }}>
-            <img src={src} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-        </button>
-    );
-    let body: React.ReactNode;
-    if (desktop) {
-        body = (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gridAutoRows: 160, gap: 8 }}>
-                {images.slice(0, 6).map((src, i) => img(src, i, i === 0 ? { gridColumn: 'span 2', gridRow: 'span 2' } : {}))}
-            </div>
-        );
-    } else if (theme === 'photo') {
-        // Лента с листанием — продолжение «фото на весь экран».
-        body = (
-            <div className="lf-scroll-x" style={{ marginRight: -16, paddingRight: 16 }}>
-                {images.map((src, i) => img(src, i, { width: 220, height: 300, borderRadius: 'var(--brand-radius-panel)' }))}
-            </div>
-        );
-    } else {
-        // Мозаика: большое фото и миниатюры.
-        const rest = images.length - 4;
-        body = (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gridAutoRows: 96, gap: 8 }}>
-                {images.slice(0, 1).map((src, i) => img(src, i, { gridColumn: 'span 3', gridRow: 'span 2' }))}
-                {images.slice(1, 4).map((src, i) => (
-                    i === 2 && rest > 0 ? (
-                        <button key={src} type="button" onClick={() => show(3)} aria-label={`Ещё ${rest} фото`}
-                            style={{ position: 'relative', padding: 0, border: 0, borderRadius: 'var(--brand-radius-small)', overflow: 'hidden', cursor: 'zoom-in' }}>
-                            <img src={src} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                            <span style={{ position: 'absolute', inset: 0, background: 'color-mix(in srgb, var(--brand-night) 55%, transparent)', color: 'var(--brand-on-photo)', fontSize: 17, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>+{rest}</span>
-                        </button>
-                    ) : img(src, i + 1, { borderRadius: 'var(--brand-radius-small)' })
-                ))}
-            </div>
-        );
-    }
+    // Закрыли просмотр на другом фото — лента встаёт на него же.
+    const close = (last: number) => {
+        setOpen(null);
+        if (last !== idx) scrollToSlide(trackRef.current, last, false);
+        requestAnimationFrame(() => (trackRef.current?.children[last] as HTMLElement | undefined)?.focus({ preventScroll: true }));
+    };
+    const shape = theme === 'photo' && !desktop ? ' is-tall' : desktop ? ' is-wide' : '';
     return (
-        <section aria-labelledby="lf-gallery-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '0 4px' }}>
+        <section aria-labelledby="lf-gallery-h" className="lf-gal">
+            <div className="lf-gal-head">
                 <h2 id="lf-gallery-h" className="lf-h2">Как у нас</h2>
-                <span className="lf-kicker">{images.length} фото</span>
+                <span className="lf-kicker">{n} фото</span>
             </div>
-            {body}
-            {open !== null && <Lightbox images={images} index={open} onClose={() => setOpen(null)} onIndex={setOpen} />}
+            <div className="lf-gal-view">
+                <div ref={trackRef} className={`lf-gal-track${many ? ' is-many' : ''}${shape}`} role="group" aria-roledescription="карусель" aria-label="Фото клуба">
+                    {images.map((src, i) => (
+                        <button key={src + i} type="button" className="lf-gal-slide" onClick={() => show(i)} aria-label={`Фото ${i + 1} из ${n} — открыть на весь экран`}>
+                            <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
+                        </button>
+                    ))}
+                </div>
+                {many && <span className="lf-gal-count" aria-hidden="true">{idx + 1} / {n}</span>}
+                {many && (
+                    <>
+                        <button type="button" className="lf-gal-arrow is-prev" aria-label="Предыдущее фото" disabled={idx <= 0}
+                            onClick={() => step(-1)}><ArrowGlyph dir={-1} /></button>
+                        <button type="button" className="lf-gal-arrow is-next" aria-label="Следующее фото" disabled={idx >= n - 1}
+                            onClick={() => step(1)}><ArrowGlyph dir={1} /></button>
+                    </>
+                )}
+            </div>
+            {many && n <= 12 && (
+                <div className="lf-gal-dots" aria-hidden="true">
+                    {images.map((src, i) => <span key={src + i} className={i === idx ? 'is-on' : undefined} />)}
+                </div>
+            )}
+            {open !== null && <Lightbox images={images} index={open} onClose={close} />}
         </section>
     );
 };
@@ -349,22 +428,23 @@ export const SocialIcon: React.FC<{ kind: SocialKind; size?: number }> = ({ kind
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={SOCIAL_PATHS[kind]} fill="currentColor" /></svg>
 );
 
-/** `tone` — цвет кнопок: null — нейтральные; иначе фон и цвет знака (контраст считает PageLanding). */
+/** `tone` — цвет кнопок: null — нейтральные; иначе фон и цвет знака (контраст считает PageLanding).
+ *  18.12.2026 «Сектор»: шесть сетей в три колонки обрезались до «ВКон…», «YouT…» — теперь две колонки на телефоне
+ *  (три на компьютере), подпись целиком, нечётная последняя кнопка — во всю ширину; над кнопками — заголовок. */
 export const SocialBlock: React.FC<{ links: SocialLink[]; tone?: { bg: string; fg: string } | null; onEvent?: Track }> = ({ links, tone, onEvent }) => (
-    <nav aria-label="Клуб в соцсетях"
-        style={{
-            display: 'grid', gridTemplateColumns: `repeat(${links.length === 4 ? 2 : Math.min(links.length, 3)}, minmax(0, 1fr))`, gap: 8,
-            ...(tone ? { '--lf-accent': tone.bg, '--lf-on-accent': tone.fg } as React.CSSProperties : {}),
-        }}>
-        {links.map((l) => (
-            <a key={l.label} className={`lf-btn${tone ? ' lf-btn--accent' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer"
-                style={{ minWidth: 0 }}
-                onClick={() => onEvent?.('page_social_click', { net: l.kind })}>
-                <SocialIcon kind={l.kind} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
-            </a>
-        ))}
-    </nav>
+    <section aria-labelledby="lf-social-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <h2 id="lf-social-h" className="lf-h2" style={{ padding: '0 4px' }}>Мы в соцсетях</h2>
+        <nav aria-label="Клуб в соцсетях" className="lf-social"
+            style={tone ? { '--lf-accent': tone.bg, '--lf-on-accent': tone.fg } as React.CSSProperties : undefined}>
+            {links.map((l) => (
+                <a key={l.label} className={`lf-btn${tone ? ' lf-btn--accent' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer"
+                    onClick={() => onEvent?.('page_social_click', { net: l.kind })}>
+                    <SocialIcon kind={l.kind} />
+                    <span className="lf-social-t">{l.label}</span>
+                </a>
+            ))}
+        </nav>
+    </section>
 );
 
 // ─── Наши клубы ───────────────────────────────────────────────────────────────
@@ -395,7 +475,7 @@ export const ClubsBlock: React.FC<{ clubs: PageClub[]; onEvent?: Track }> = ({ c
                     {cities.map((c) => (
                         <button key={c} type="button" aria-pressed={c === city}
                             className={`lf-btn${c === city ? ' lf-btn--accent' : ''}`}
-                            style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 14 }}
+                            style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 14 }}
                             onClick={() => { setCity(c); onEvent?.('page_city_select', { city: c }); }}>
                             {c}
                         </button>
@@ -411,10 +491,10 @@ export const ClubsBlock: React.FC<{ clubs: PageClub[]; onEvent?: Track }> = ({ c
                         <div key={c.name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '1px solid var(--lf-line)' }}>
                             <div style={{ flexGrow: 1, minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                                    <span style={{ fontSize: 17, fontWeight: 600 }}>{c.name}</span>
+                                    <span style={{ fontSize: 17, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</span>
                                     {c.current && <span className="lf-kicker" style={{ color: 'var(--brand-green-ink)' }}>вы здесь</span>}
                                 </div>
-                                {sub && <div className="lf-label" style={{ marginTop: 2 }}>{sub}</div>}
+                                {sub && <div className="lf-label" style={{ marginTop: 2, overflowWrap: 'anywhere' }}>{sub}</div>}
                             </div>
                             {route && (
                                 <a className="lf-btn" href={route} target="_blank" rel="noopener noreferrer"

@@ -9,6 +9,7 @@ import { GiftVideos } from './GiftVideos';
 import { onAccent } from '../../utils/onAccent';
 import { ContactButton } from './ContactSheet';
 import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
+import { keepNumbers } from '../../utils/typo';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
 // Логика заявки, возраста, сетевой формы и экрана успеха остаётся в LandingPage — сюда приходят готовые
@@ -69,8 +70,8 @@ const GiftNudge: React.FC<{ onClick: () => void }> = ({ onClick }) => (
 /** «Забронировать» (акцентная) и «Связаться» (стеклянная): подписи фиксированные, значок — по типу связи, ссылку проверили сервер и страница. */
 const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (() => void) | null; isDesktop: boolean }> = ({ actions, onEvent, onGift, isDesktop }) => {
     const link = (a: { url: string }, label: string, cls: string, ev: string, icon: React.ReactNode) => (
-        <a className={`lf-btn lf-act ${cls}`} href={a.url} onClick={() => onEvent(ev)}
-            {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{icon}{label}</a>
+        <a className={`lf-btn lf-act ${cls}`} href={a.url} onClick={() => onEvent(ev)} aria-label={label}
+            {...(a.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{icon}<span className="lf-act-t">{label}</span></a>
     );
     return (
         <>
@@ -86,7 +87,7 @@ const ActionButtons: React.FC<{ actions: PageActions; onEvent: Track; onGift?: (
 const PerksRow: React.FC<{ perks: LandingPageDesign['perks'] }> = ({ perks }) => perks.length ? (
     <ul className="lf-perks" aria-label="Преимущества клуба">
         {perks.map((p, i) => (
-            <li key={i} className="lf-perk">{hasPerkIcon(p.icon) && <span className="lf-perk-ico"><PerkIcon id={p.icon} size={18} /></span>}<span>{p.text}</span></li>
+            <li key={i} className="lf-perk">{hasPerkIcon(p.icon) && <span className="lf-perk-ico"><PerkIcon id={p.icon} size={18} /></span>}<span>{keepNumbers(p.text)}</span></li>
         ))}
     </ul>
 ) : null;
@@ -315,11 +316,13 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         </button>
     ) : null;
 
+    // Имя и адрес — не больше двух строк каждое (полностью адрес — в блоке карты): длинные шли по 4 строки
+    // и на шапке «Ночь» залезали на светлую часть фото («Сектор» 18.12.2026).
     const nameBlock = (light = false) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <div style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.2 }}>{club.name}</div>
+            <div className="lf-clamp-2" style={{ fontSize: 19, fontWeight: 600, lineHeight: 1.2 }}>{club.name}</div>
             {(address || hours) && (
-                <div style={{ fontSize: 14, fontWeight: 500, color: light ? 'var(--lf-muted)' : 'var(--brand-ink-muted)' }}>
+                <div className="lf-clamp-2" style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3, color: light ? 'var(--lf-muted)' : 'var(--brand-ink-muted)' }}>
                     {[address, hours].filter(Boolean).join(' · ')}
                 </div>
             )}
@@ -327,12 +330,13 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
         </div>
     );
 
-    // Шапка темы «Ночь»: фото карточкой, логотип и имя на затемнении.
+    // Шапка темы «Ночь»: фото карточкой, логотип и имя на затемнении. Подпись — в потоке у нижнего края: если имя
+    // и адрес выше обычного, карточка растёт, а не наезжает текстом на светлую часть фото.
     const nightHeader = (
-        <div style={{ position: 'relative', height: isDesktop ? 280 : 236, borderRadius: 28, overflow: 'hidden', background: 'var(--lf-surface)' }}>
-            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(175deg, color-mix(in srgb, var(--brand-night) 0%, transparent) 35%, color-mix(in srgb, var(--brand-night) 94%, transparent) 92%)' }} />
-            <div style={{ position: 'absolute', left: 16, right: 16, bottom: 16, display: 'flex', alignItems: 'center', gap: 12, color: 'var(--brand-on-photo)' }}>
+        <div style={{ position: 'relative', minHeight: isDesktop ? 280 : 236, borderRadius: 28, overflow: 'hidden', background: 'var(--lf-surface)', display: 'flex', alignItems: 'flex-end' }}>
+            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, color-mix(in srgb, var(--brand-night) 0%, transparent) 22%, color-mix(in srgb, var(--brand-night) 72%, transparent) 58%, color-mix(in srgb, var(--brand-night) 95%, transparent) 100%)' }} />
+            <div style={{ position: 'relative', width: '100%', padding: 16, paddingTop: 72, display: 'flex', alignItems: 'center', gap: 12, color: 'var(--brand-on-photo)' }}>
                 {logo(52)}
                 {nameBlock()}
             </div>
@@ -361,7 +365,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(175deg, color-mix(in srgb, var(--brand-night) 55%, transparent) 0%, color-mix(in srgb, var(--brand-night) 5%, transparent) 24%, color-mix(in srgb, var(--brand-night) 25%, transparent) 45%, color-mix(in srgb, var(--brand-night) 100%, transparent) 100%)' }} />
             {!hasBar && <div style={{ position: 'absolute', top: 20, left: 16, right: 16, maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--brand-on-photo)' }}>
                 {logo(40)}
-                <div style={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}><span style={{ fontSize: 15, fontWeight: 700 }}>{club.name}</span>{switchBtn}</div>
+                <div style={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}><span className="lf-clamp-2" style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25 }}>{club.name}</span>{switchBtn}</div>
                 {hours && <span style={{ height: 28, padding: '0 12px', borderRadius: 999, background: 'var(--brand-surface-glass)', display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>{hours === 'Открыто круглосуточно' ? '24/7' : hours}</span>}
             </div>}
         </div>

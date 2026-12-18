@@ -71,8 +71,10 @@ const ClubSelectScreen: React.FC<Props> = ({ clubs, networkName, logoUrl, theme,
                     {logoUrl && <img src={logoUrl} alt="" className="lf-pick-logo" />}
                     <span className="lf-pick-net">{networkName}</span>
                 </header>
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
-                    <div>
+                {/* 18.12.2026: на 320 px кнопка «Ближайший ко мне» стояла справа от заголовка и вылезала за экран
+                    (страница ездила вбок) — теперь, если места не хватает, она уходит строкой ниже. */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                         <h1 className="lf-pick-title">Выберите клуб</h1>
                         <p className="lf-kicker" style={{ margin: '6px 0 0' }}>Покажем свободные места, цены и подарок этого клуба</p>
                     </div>
@@ -89,7 +91,10 @@ const ClubSelectScreen: React.FC<Props> = ({ clubs, networkName, logoUrl, theme,
                         {g.items.map(({ club, km }) => {
                             const gl = giftsDiffer ? giftLabel(club) : null;
                             const busy = loadingId === club.id;
-                            const place = [club.address || (g.city ? null : club.city), km != null ? formatKm(km) : null].filter(Boolean).join(' · ');
+                            // Адрес «Артем» у клуба в городе Артем — повтор заголовка группы: не показываем.
+                            const norm = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/ё/g, 'е');
+                            const addr = club.address && norm(club.address) !== norm(club.city) ? club.address : null;
+                            const place = [addr || (g.city ? null : club.city), km != null ? formatKm(km) : null].filter(Boolean).join(' · ');
                             return (
                                 <button key={club.id} type="button" className="lf-card lf-pick-club" disabled={!!loadingId}
                                     aria-label={`${club.name}${club.address ? `, ${club.address}` : ''}`} onClick={() => onSelect(club)}>

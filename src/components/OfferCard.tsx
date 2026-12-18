@@ -3,6 +3,8 @@ import HealthWarning from './HealthWarning';
 import GiftIcon from './GiftIcon';
 import RichText from './RichText';
 import type { GiftIconMode, OfferTextAlign, OfferTextSize } from '../utils/page';
+import { keepNumbers, titleSizeFor } from '../utils/typo';
+import { onAccent } from '../utils/onAccent';
 
 interface OfferCardProps {
     title: string;
@@ -29,8 +31,11 @@ interface OfferCardProps {
 const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge, brandColor, isDesktop, healthWarning, warningFitKey, giftIcon = 'big', textSize = 'm', textAlign = 'left', pageMode = false }) => {
     const big = textSize === 'l';
     const center = textAlign === 'center';
+    // Шапка страницы: кегль заголовка зависит и от его длины («Сектор» 18.12.2026: заголовок в 75 знаков шёл
+    // восемью строками по 34 px и выталкивал форму со всего первого экрана).
+    const pageTitlePx = pageMode ? titleSizeFor(title, isDesktop ? (big ? 48 : 42) : (big ? 40 : 34)) : 0;
     const titleCls = pageMode
-        ? (isDesktop ? (big ? 'text-[3rem] leading-[1.02]' : 'text-[2.625rem] leading-[1.04]') : (big ? 'text-[2.5rem] leading-[1.03]' : 'text-[2.125rem] leading-[1.05]')) + ' tracking-[-0.02em] mb-2.5'
+        ? 'leading-[1.06] tracking-[-0.02em] mb-2.5'
         : (isDesktop ? (big ? 'text-4xl' : 'text-3xl') : (big ? 'text-3xl' : 'text-2xl')) + ' leading-tight mb-3';
     const descCls = pageMode
         ? (isDesktop ? (big ? 'text-[1.0625rem] mb-5' : 'text-[0.9375rem] mb-5') : (big ? 'text-base mb-4' : 'text-sm mb-4')) + ' leading-snug'
@@ -46,12 +51,14 @@ const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge,
                     {badge && (
                         <div className={`flex flex-wrap items-center gap-1.5 mb-5${center ? ' justify-center' : ''}`}>
                             {badge && (
+                                // Длинная плашка уходит в две строки: скругление как у плашки, а не «пилюля»-овал; цвет текста —
+                                // по яркости цвета клуба (чёрный на тёмно-синем не читался).
                                 <span
-                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider text-black"
-                                    style={{ backgroundColor: brandColor }}
+                                    className="inline-flex items-center gap-1.5 max-w-full px-3.5 py-1.5 rounded-[14px] text-xs leading-tight font-bold uppercase tracking-wider text-left text-balance [overflow-wrap:anywhere]"
+                                    style={{ backgroundColor: brandColor, color: onAccent(brandColor) }}
                                 >
                                     {giftIcon === 'badge' && <GiftIcon className="w-3.5 h-3.5 -ml-0.5 shrink-0" />}
-                                    {badge}
+                                    {keepNumbers(badge)}
                                 </span>
                             )}
                         </div>
@@ -79,14 +86,14 @@ const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge,
                     )}
 
                     {/* Заголовок */}
-                    <h2 className={`font-black text-white ${titleCls}`}>
-                        {title}
+                    <h2 className={`font-black text-white text-balance [overflow-wrap:anywhere] ${titleCls}`} style={pageMode ? { fontSize: pageTitlePx } : undefined}>
+                        {keepNumbers(title)}
                     </h2>
 
                     {/* Описание */}
                     {/* Абзацы, переносы и списки — как клуб набрал в ЕРП (раньше HTML схлопывал их в одну строку). */}
                     {description && (
-                        <RichText text={description} center={center} className={`text-white/50 ${descCls}`} />
+                        <RichText text={keepNumbers(description)} center={center} className={`text-white/50 [overflow-wrap:anywhere] ${descCls}`} />
                     )}
 
                     {/* Условия */}
@@ -95,7 +102,7 @@ const OfferCard: React.FC<OfferCardProps> = ({ title, description, terms, badge,
                             <svg className="w-4 h-4 text-white/25 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            <RichText text={terms} className="text-xs text-white/25 leading-relaxed" style={{ gap: '0.4em' }} />
+                            <RichText text={keepNumbers(terms)} className="text-xs text-white/25 leading-relaxed [overflow-wrap:anywhere]" style={{ gap: '0.4em' }} />
                         </div>
                     )}
 
