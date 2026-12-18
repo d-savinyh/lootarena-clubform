@@ -6,7 +6,7 @@ export type { LeadAgeGate } from './ageGate';
 import { normalizePage, type LandingPageDesign } from './page';
 
 // Адрес API — свой (`/api`, без CORS) с запасным прямым n8n: см. apiBase.ts.
-import { apiBase, fetchApi } from './apiBase';
+import { apiBase, fetchApi, type FetchApiInfo } from './apiBase';
 
 export interface ClubLanding {
     club: {
@@ -197,6 +197,8 @@ export type NetworkError = 'club_required' | 'club_not_in_form';
 
 export interface SubmitResult {
     ok: boolean;
+    /** Ответ пришёл на тихий повтор submitLead: «дубль» тогда — наша же первая попытка, а не второе нажатие гостя. */
+    retried?: boolean;
     giftStatus?: GiftStatus;
     giftReason?: GiftReason;
     duplicate?: boolean;
@@ -245,7 +247,7 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 // Вызов публичного n8n webhook. timeoutMs — свой срок запроса: при «белых списках» мобильного интернета пакеты
 // молча теряются, и без своего срока fetch висит до минуты на крутилке (Сектор, 09.12.2026). Без срока — только
 // маячок просмотра (track_view), ему висеть не страшно.
-async function callPublicAPI(action: string, data: Record<string, any> = {}, timeoutMs?: number): Promise<any> {
+async function callPublicAPI(action: string, data: Record<string, any> = {}, timeoutMs?: number, info?: FetchApiInfo): Promise<any> {
     if (DEV_OFFLINE) return (await import('./pageDevFixture')).devOfflineAnswer(action);
     if (IS_PREVIEW_PAGE && action !== 'get_landing') return action === 'submit_lead' ? { ok: true, giftStatus: 'inventory' } : { ok: true };
     const ctrl = timeoutMs && typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -256,7 +258,7 @@ async function callPublicAPI(action: string, data: Record<string, any> = {}, tim
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action, ...data }),
-        }, ctrl?.signal);
+        }, ctrl?.signal, info);
     } catch (e) {
         if (timer) clearTimeout(timer);
         throw new PublicApiError('network', e instanceof Error ? e.message : String(e));
@@ -380,27 +382,39 @@ const SUBMIT_TIMEOUTS_MS = [20000, 12000];
 export async function submitLead(data: LeadSubmission): Promise<SubmitResult> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ответ n8n разбирается по полям ниже
     let res: any;
+    let retried = false;
+    // Попытки, оборвавшиеся без ответа, — и тихий повтор ниже, и переход fetchApi на запасной адрес: первая могла дойти.
+    const info: FetchApiInfo = { lost: 0 };
     for (let attempt = 0; ; attempt++) {
         try {
-            res = await callPublicAPI('submit_lead', data, SUBMIT_TIMEOUTS_MS[attempt]);
+            res = await callPublicAPI('submit_lead', data, SUBMIT_TIMEOUTS_MS[attempt], info);
+            retried = attempt > 0 || info.lost > 0;
             break;
         } catch (e) {
             const kind = e instanceof PublicApiError ? e.kind : 'server';
             console.error('submitLead error:', e);
             // Повтор проходит антиспам сервера раньше проверки дубля: на общем IP оператора он может попросить капчу —
             // её LandingPage проходит так же, как на первой отправке.
-            if (attempt === 0 && !isOffline()) { await sleep(1500); continue; }
+            // Пауза с разбросом: в день рассылки тысячи повторов не должны прийти в одну секунду (ревью 18.12.2026).
+            if (attempt === 0 && !isOffline()) { await sleep(1500 + Math.round(Math.random() * 1500)); continue; }
             return { ok: false, failure: kind, error: kind === 'network' ? 'network' : 'server' };
         }
     }
     try {
         const result = Array.isArray(res) ? res[0] : res;
+        // Тихий повтор (первая попытка дошла, ответ потерялся) вернулся «дублем» своей же заявки — для гостя это
+        // обычная новая заявка, а не «вы уже отправляли» (ревью 18.12.2026). Подарок и заявка от этого не двоятся.
+        const selfDup = retried && result?.duplicate === true;
+        const reason = (result?.giftReason || result?.gift_reason) as GiftReason | undefined;
+        const status = (result?.giftStatus || result?.gift_status) as GiftStatus | undefined;
         return {
+            retried,
             ok: result?.ok ?? true,
-            giftStatus: (result?.giftStatus || result?.gift_status) as GiftStatus | undefined,
-            giftReason: (result?.giftReason || result?.gift_reason) as GiftReason | undefined,
-            duplicate: result?.duplicate,
-            prevGiftState: toPrevGiftState(result?.prevGiftState ?? result?.prev_gift_state),
+            giftStatus: status,
+            giftReason: selfDup && (reason === 'duplicate' || reason === 'already_gifted') ? (status && status !== 'none' ? 'granted' : reason) : reason,
+            duplicate: selfDup ? false : result?.duplicate,
+            // Подарок первой попытки — не «подарок прошлой заявки».
+            prevGiftState: selfDup ? undefined : toPrevGiftState(result?.prevGiftState ?? result?.prev_gift_state),
             ineligibleBy: toIneligibleBy(result?.ineligibleBy ?? result?.ineligible_by),
             ineligibleReasons: toIneligibleReasons(result?.ineligibleReasons ?? result?.ineligible_reasons),
             clubPromoCount: Math.max(0, Number(result?.clubPromoCount ?? result?.club_promo_count) || 0),

@@ -85,6 +85,11 @@ export function writeLandingCache(slug: string, link: string | undefined, raw: u
     write(items);
 }
 
+/** Весь кэш страниц — прочь (страница упала на данных: AppErrorBoundary). */
+export function clearLandingCache(): void {
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* хранилище недоступно */ }
+}
+
 /** Форму сняли или удалили: старый ответ больше не показываем — ни по одной её короткой ссылке, ни по филиалам. */
 export function dropLandingCache(slug: string): void {
     const items = read();

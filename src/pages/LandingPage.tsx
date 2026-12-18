@@ -27,6 +27,7 @@ import { readConfirmedAge, writeConfirmedAge } from '../utils/ageGate';
 import GiftPoster from '../components/GiftPoster';
 import { giftTimingHint } from '../utils/giftTiming';
 import { clubSocialLinks } from '../utils/socialLinks';
+import { readPhoneDraft } from '../utils/phoneDraft';
 // Превью ЕРП — отдельным чанком: гостю модуль не нужен.
 const IS_PREVIEW = typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/__preview';
 
@@ -121,6 +122,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     landingRef.current = landing;
     // Заявка, не ушедшая из-за отсутствия интернета: отправим сами, когда сеть вернётся (гость уже нажал кнопку).
     const pendingResendRef = useRef<SubmitForm | null>(null);
+    const submittingRef = useRef(false);
     const handleSubmitLatest = useRef<(d: SubmitForm) => Promise<void>>(async () => { /* до первого рендера */ });
     // Сетевая форма: филиал выбирает ГОСТЬ, и до выбора мы не знаем ни адреса, ни маски
     // телефона (валюта филиала), ни номинала подарка — поэтому выбор стоит ПЕРЕД контактами.
@@ -182,13 +184,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         }
         let cancelled = false;
         // Данные страницы: из кэша (сразу) или из сети. Вызывается и второй раз — свежий ответ поверх кэша.
-        const apply = (data: ClubLanding) => {
+        const apply = (data: ClubLanding, fromCache = false) => {
             setLanding(data);
             setLinkUtm(data.form.linkUtm || null);
             const v = data.form.variant;
             if (v) {
                 setVariant(v);
-                try { localStorage.setItem(`cf_variant_${slug}`, v); } catch { /* игнор */ }
+                // Вариант запоминаем только из свежего ответа: старый кэш другой короткой ссылки не перетирает
+                // более свежий выбор сервера (ревью 18.12.2026).
+                if (!fromCache) try { localStorage.setItem(`cf_variant_${slug}`, v); } catch { /* игнор */ }
             }
             // Набор из одного филиала выбирать не заставляем; выбор гостя переживает
             // перезагрузку страницы (иначе возврат «назад» стирает шаг и путает).
@@ -237,7 +241,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         if (cached?.form.page) void importPageLanding().catch(() => { /* повторит lazyRetry при показе */ });
 
         if (cached) {
-            apply(cached);
+            apply(cached, true);
             setIsLoading(false);
         }
         const slowTimer = window.setTimeout(() => { if (!cancelled) setSlowNet(true); }, 6000);
@@ -291,10 +295,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- перезапуск только по slug и «Повторить»; метки и параметры адреса не меняются
     }, [slug, loadAttempt]);
 
-    // Нет связи / сбой сервера: повторяем сами — по возврату сети, по возврату на вкладку и раз в 20 с,
-    // пока экран ошибки открыт и вкладка видна. Гость, открывший ссылку в метро, увидит форму без нажатий.
-    // Страница из кэша без свежего ответа — повтор только по сети и возврату на вкладку, без таймера.
+    // Нет связи / сбой сервера: повторяем сами — по возврату сети, по возврату на вкладку и по таймеру, пока экран
+    // ошибки открыт (или страница из кэша ждёт свежий ответ) и вкладка видна. Гость, открывший ссылку в метро,
+    // увидит форму без нажатий. Таймер растёт 20 → 40 → 80 с (у кэша — от 30 с) с разбросом ±30 %: после сбоя
+    // n8n тысячи вкладок не приходят залпом (ревью 18.12.2026); на «белых списках» online не срабатывает —
+    // поэтому таймер нужен и странице из кэша.
     const needAutoRetry = (!landing && (loadFailure === 'network' || loadFailure === 'server')) || refreshPending;
+    // Сколько раз сработал таймер авто-повтора: от него растёт пауза. Сбрасывается, когда повторять больше не нужно.
+    const autoRetriesRef = useRef(0);
+    useEffect(() => { if (!needAutoRetry) autoRetriesRef.current = 0; }, [needAutoRetry]);
     useEffect(() => {
         if (!needAutoRetry || IS_PREVIEW) return;
         const retry = () => {
@@ -305,11 +314,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         const onVisible = () => { if (document.visibilityState === 'visible') retry(); };
         window.addEventListener('online', retry);
         document.addEventListener('visibilitychange', onVisible);
-        const timer = !landing ? window.setInterval(retry, 20000) : undefined;
+        const base = landing ? 30000 : 20000;
+        const delay = Math.min(base * 2 ** Math.min(autoRetriesRef.current, 3), 160000) * (0.7 + Math.random() * 0.6);
+        const timer = window.setTimeout(() => { autoRetriesRef.current += 1; retry(); }, delay);
         return () => {
             window.removeEventListener('online', retry);
             document.removeEventListener('visibilitychange', onVisible);
-            if (timer) window.clearInterval(timer);
+            window.clearTimeout(timer);
         };
     }, [needAutoRetry, landing, loadAttempt]);
 
@@ -398,8 +409,9 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             document.removeEventListener('visibilitychange', onVisibility);
             window.removeEventListener('pagehide', onPageHide);
         };
+        // Свежий ответ поверх кэша — тот же визит: счётчики времени и глубины не сбрасываем (ревью 18.12.2026).
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [landing, variant]);
+    }, [landing?.form.id, variant]);
 
     // Возврат к невыполненному требованию: подсветить блок и подскроллить к нему.
     // Требование живёт выше по странице и на телефоне не видно.
@@ -410,13 +422,16 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     };
 
     const handleSubmit = async (formData: SubmitForm) => {
-        if (!landing || isSubmitting) return;
+        // Синхронная защита: двойной тап и повтор по online в одном кадре не дают двух отправок (состояние
+        // isSubmitting обновится только к следующему рендеру).
+        if (!landing || isSubmitting || submittingRef.current) return;
         if (landing.form.isNetwork && !selectedClub) { focusClubPicker(); return; }
         // Блок повторной отправки: заявка уже принята — просто показываем экран успеха, новую заявку не шлём
         if (submitted) {
             setShowSuccess(true);
             return;
         }
+        submittingRef.current = true;
         setIsSubmitting(true);
         setError(undefined);
         setSubmitError(undefined);
@@ -518,6 +533,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         } catch {
             setSubmitError('Произошла ошибка. Нажмите ещё раз — вторая заявка не создастся.');
         } finally {
+            submittingRef.current = false;
             setIsSubmitting(false);
         }
     };
@@ -529,12 +545,20 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             const pending = pendingResendRef.current;
             if (!pending || submittedRef.current) return;
             pendingResendRef.current = null;
+            // Пока сети не было, гость поправил номер — сами не шлём старый: подарок закрепился бы за чужим номером
+            // (ревью 18.12.2026). Просим нажать ещё раз с тем, что сейчас в поле.
+            const digits = (x: string) => x.replace(/\D/g, '');
+            const now = readPhoneDraft(phoneDraftKey(slug));
+            if (now && digits(now) !== digits(pending.phone)) {
+                setSubmitError('Связь вернулась — проверьте номер и нажмите ещё раз.');
+                return;
+            }
             setSubmitError(undefined);
             void handleSubmitLatest.current(pending);
         };
         window.addEventListener('online', onOnline);
         return () => window.removeEventListener('online', onOnline);
-    }, []);
+    }, [slug]);
 
     // ── Загрузка: скелетон страницы (тот же, что в index.html до старта бандла — подмена без мигания) ──
     // key: React не должен переиспользовать узлы скелетона под страницу — иначе Chrome засчитывает «прыжок»

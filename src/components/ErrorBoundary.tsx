@@ -1,5 +1,6 @@
 import React from 'react';
 import { isChunkError, reloadOnce } from '../utils/recovery';
+import { clearLandingCache } from '../utils/landingCache';
 
 // Границы ошибок рендера. Без них любая ошибка в любом блоке (неожиданное поле в ответе, недоехавший чанк)
 // стирает React-дерево целиком — гость видит пустой чёрный экран и уходит.
@@ -17,7 +18,10 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
 
     componentDidCatch(error: Error) {
         console.error('[clubform] render error:', error);
-        if (isChunkError(error)) reloadOnce('boundary');
+        if (isChunkError(error)) { reloadOnce('boundary'); return; }
+        // Страница упала на данных: кэш прошлого визита мог их и принести — стираем, иначе «Обновить» и повторный
+        // вход по ссылке из СМС падали бы снова из кэша до 3 суток (ревью 18.12.2026).
+        clearLandingCache();
     }
 
     render() {

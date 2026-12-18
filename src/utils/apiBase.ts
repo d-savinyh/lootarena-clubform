@@ -35,7 +35,10 @@ export function markApiBaseOk(base: string): void {
  * fetch с перебором баз: следующая база — только если запрос не дошёл (fetch бросил исключение, не по
  * нашему сроку). Ответ сервера с любым кодом — это ответ, второй раз не шлём.
  */
-export async function fetchApi(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+/** Счётчик для вызывающего: сколько попыток оборвались без ответа (запрос мог дойти до сервера). */
+export interface FetchApiInfo { lost: number }
+
+export async function fetchApi(path: string, init: RequestInit, signal?: AbortSignal, info?: FetchApiInfo): Promise<Response> {
     let lastErr: unknown;
     for (const base of apiBases()) {
         if (signal?.aborted) break;
@@ -52,6 +55,7 @@ export async function fetchApi(path: string, init: RequestInit, signal?: AbortSi
             return res;
         } catch (e) {
             lastErr = e;
+            if (info) info.lost += 1;
         }
     }
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));

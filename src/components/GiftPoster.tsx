@@ -1,4 +1,4 @@
-import type React from 'react';
+import React from 'react';
 import type { LeadGift } from '../utils/api';
 import { giftOpensLater } from '../utils/giftTiming';
 import './GiftPoster.css';
@@ -117,6 +117,9 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
     const type = String(gift.reward_type || '').toUpperCase();
     const title = giftTitleOf(gift);
     const ownArt = typeof gift.image === 'string' && GIFT_IMG_RE.test(gift.image) ? gift.image : null;
+    // Файл на S3 удалили или он не загрузился — предмет набора вместо пустого места.
+    const [ownArtFailed, setOwnArtFailed] = React.useState(false);
+    const artOk = !!ownArt && !ownArtFailed;
     // Название — что за подарок: у суммы «Бонусы клуба» / «Деньги на счёт клуба», у остального — сама награда.
     // Мини-игра — всегда подпись клуба («от 50 до 500 бонусов», «до 500 бонусов» или своё название).
     const name = unknown ? 'Зависит от клуба'
@@ -130,8 +133,8 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
         <div data-ad-area="gift" className={`cf-gp surface-always-dark animate-fade-in${className ? ` ${className}` : ''}`} style={{ '--club': accent } as React.CSSProperties}>
             <span className="cf-gp-glow" aria-hidden="true" />
             {/* 18.12.2026 «Сектор» п.5: своя картинка подарка из ЕРП (только наш S3) — вместо предмета набора. */}
-            <img className={`cf-gp-art${ownArt ? ' is-own' : ''}`} src={ownArt || giftArtOf(gift)} alt="" draggable={false}
-                {...(ownArt ? { decoding: 'async' as const } : {})} />
+            <img className={`cf-gp-art${artOk ? ' is-own' : ''}`} src={artOk ? ownArt! : giftArtOf(gift)} alt="" draggable={false}
+                {...(artOk ? { decoding: 'async' as const, onError: () => setOwnArtFailed(true) } : {})} />
             <span className="cf-gp-plate" aria-hidden="true">
                 <span className="cf-gp-tile" />
                 {amount ? (

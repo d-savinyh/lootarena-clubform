@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { readPhoneDraft, writePhoneDraft } from '../utils/phoneDraft';
 import { getPhoneFormat, applyMask, phoneDigits, isValidPhone } from '../utils/phone';
 import ConsentSheet from './ConsentSheet';
 import { PRIVACY_URL, type ForeignTracker } from '../utils/consent';
@@ -42,16 +43,10 @@ interface LeadFormProps {
 const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, autoFocus = true, draftKey }) => {
     const [consentOpen, setConsentOpen] = useState(false);
     const fmt = getPhoneFormat(currency);
-    const [phone, setPhone] = useState(() => {
-        if (!draftKey) return '';
-        try { return sessionStorage.getItem(draftKey) || ''; } catch { return ''; }
-    });
+    const [phone, setPhone] = useState(() => (draftKey ? readPhoneDraft(draftKey) : ''));
     React.useEffect(() => {
         if (!draftKey) return;
-        try {
-            if (phone.replace(/\D/g, '').length > fmt.code.length) sessionStorage.setItem(draftKey, phone);
-            else sessionStorage.removeItem(draftKey);
-        } catch { /* нет sessionStorage — номер живёт до перезагрузки */ }
+        writePhoneDraft(draftKey, phone.replace(/\D/g, '').length > fmt.code.length ? phone : null);
     }, [phone, draftKey, fmt.code]);
     const [error, setError] = useState('');
     const inputFired = React.useRef(false);
