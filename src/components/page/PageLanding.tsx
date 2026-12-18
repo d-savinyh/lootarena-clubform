@@ -104,9 +104,14 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const theme = page.theme;
     const hours = hideClubDetails ? null : hoursText(club.workingHours);
     const address = hideClubDetails ? null : club.address;
-    // Соцсети профиля клуба главнее соцсетей карточки клуба (07.12.2026); профиль пуст — как раньше.
-    const social = hideClubDetails ? [] : clubSocialLinks(page.socials || club.socialLinks);
+    // Соцсети карточки клуба + профиля; при совпадении типа главнее профиль (07.12.2026). Раньше профиль
+    // заменял карточку целиком, и VK/Telegram клуба пропадали, если в профиле сети их не было («Сектор» 18.12).
+    const social = hideClubDetails ? [] : clubSocialLinks({ ...(club.socialLinks || {}), ...(page.socials || {}) });
     const cover = coverUrl || page.gallery[0] || null;
+    // Видео «у подарка» уже стоит кнопкой под формой — в блоке «Видео клуба» его не повторяем
+    // («Сектор» 18.12.2026: одно видео сети с пометкой «у подарка» показывалось дважды).
+    const giftUrls = new Set((page.giftVideos || []).map((g) => g.url));
+    const clubVideo = [page.video, ...(page.videos || [])].find((v) => v && !giftUrls.has(v.url)) || null;
     // Цвет кнопок соцсетей: null — нейтральные; 'accent' — цвет кнопки страницы; '#RRGGBB' — свой из палитры мастера.
     const socialBg = page.socialColor === 'accent' ? accent : page.socialColor;
     const socialTone = socialBg ? { bg: socialBg, fg: onAccent(socialBg) } : null;
@@ -117,7 +122,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
             case 'promos': return page.promos ? <PromoStories key={type} promos={page.promos} onEvent={onEvent} /> : null;
             case 'prices': return page.prices ? <PricesBlock key={type} prices={page.prices} currency={club.currency} onEvent={onEvent} /> : null;
             case 'gallery': return page.gallery.length ? <GalleryBlock key={type} images={page.gallery} theme={theme} desktop={isDesktop} onEvent={onEvent} /> : null;
-            case 'video': return page.video ? <VideoBlock key={type} video={page.video} fallbackPoster={page.gallery[0] || cover || undefined} onEvent={onEvent} /> : null;
+            case 'video': return clubVideo ? <VideoBlock key={type} video={clubVideo} fallbackPoster={page.gallery[0] || cover || undefined} onEvent={onEvent} /> : null;
             case 'map': return page.map && !hideClubDetails
                 ? <MapBlock key={type} map={page.map} theme={theme} address={address} hours={hours} clubName={club.name} logoUrl={club.avatarUrl} onEvent={onEvent} />
                 : null;

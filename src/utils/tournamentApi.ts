@@ -2,7 +2,7 @@
 // Сервер отвечает СПИСКОМ полей: ни телефонов, ни ников других игроков, ни id участников здесь нет и быть не должно.
 // ip и прохождение капчи ставит n8n — из тела они не принимаются.
 
-const API_URL = import.meta.env.VITE_API_BASE_URL || 'https://n8n.lootarena.ru/webhook';
+import { fetchApi } from './apiBase';
 
 export type TournamentStatus = 'published' | 'checkin' | 'live' | 'finished' | 'cancelled';
 
@@ -87,7 +87,7 @@ export const PRIVACY_URL = 'https://app.lootarena.ru/legal/privacy/index.html';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- ответ разбирают типизированные обёртки ниже
 async function post(body: Record<string, unknown>): Promise<any> {
-    const res = await fetch(`${API_URL}/public/tournament`, {
+    const res = await fetchApi('/public/tournament', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

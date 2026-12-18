@@ -303,7 +303,9 @@
 .lf-muted { color: var(--lf-muted); }
 /* Числа — ровными цифрами; крупные (28 px и больше) — шрифтом цифр Loot Arena, как в приложении 2.0. */
 .lf-num { font-weight: 700; font-variant-numeric: tabular-nums; }
-.lf-big { font-family: "Loot Arena Digits", var(--font-sans); font-weight: 800; line-height: 1; }
+/* 18.12.2026 «Сектор»: «Loot Arena Digits» снят — в файле шрифта ширины цифр внутри CFF = 0, и часть браузеров
+   (Windows, телефоны клуба) ставила все цифры в одну точку. Вернуть после пересборки шрифта с проверкой на Windows. */
+.lf-big { font-family: var(--font-sans); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Тёмный островок на светлой странице (карта): палитра страницы пересчитывается от тёмных токенов. */
 .lf-dark-island {
   --lf-surface: var(--brand-surface); --lf-raised: var(--brand-surface-raised); --lf-line: var(--brand-line);

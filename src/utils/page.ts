@@ -17,7 +17,7 @@ export interface PagePromo {
 /** Видео профиля клуба: до 8, первое — то же, что `video`. */
 export interface PageVideo { url: string; poster: string | null; title: string | null }
 /** Соцсети профиля клуба (https); пусто — страница берёт соцсети карточки клуба. */
-export interface PageSocials { vk?: string; telegram?: string; instagram?: string; website?: string }
+export interface PageSocials { vk?: string; telegram?: string; instagram?: string; youtube?: string; tiktok?: string; website?: string }
 /** Контакты клуба (12.12.2026, «Сектор» п.6): только заполненные способы; телефон — ссылка tel: и номер для показа. */
 export interface PageContacts { phone?: { url: string; text: string }; whatsapp?: { url: string }; telegram?: { url: string }; max?: { url: string } }
 /**
@@ -187,7 +187,7 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
     const giftVideos = readVideos(p.giftVideos, 4);
     const socials: PageSocials = {};
     if (p.socials && typeof p.socials === 'object') {
-        for (const k of ['vk', 'telegram', 'instagram', 'website'] as const) {
+        for (const k of ['vk', 'telegram', 'instagram', 'youtube', 'tiktok', 'website'] as const) {
             const u = p.socials[k];
             if (typeof u === 'string' && ACTION_URL_RE.test(u)) socials[k] = u;
         }

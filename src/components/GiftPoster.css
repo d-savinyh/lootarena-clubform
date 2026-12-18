@@ -37,7 +37,8 @@
   background: linear-gradient(155deg, color-mix(in srgb, var(--club, var(--brand-green)) 78%, var(--brand-on-photo)), var(--club, var(--brand-green)) 50%, color-mix(in srgb, var(--club, var(--brand-green)) 58%, var(--brand-night)));
 }
 .cf-gp-count { display: inline-flex; align-items: baseline; gap: var(--brand-space-1); line-height: 1; white-space: nowrap; }
-.cf-gp-count span { font: 800 30cqw / 1 "Loot Arena Digits", var(--brand-font-sans); font-variant-numeric: tabular-nums; }
+/* «Loot Arena Digits» снят 18.12.2026 — см. .lf-big в index.css (цифры слипались). */
+.cf-gp-count span { font: 800 30cqw / 1 var(--brand-font-sans); font-variant-numeric: tabular-nums; }
 .cf-gp-count small { font: 800 14cqw / 1 var(--brand-font-sans); opacity: .8; }
 .cf-gp-count.is-long { flex-direction: column; align-items: center; }
 .cf-gp-count.is-long small { max-width: 80%; font-size: 10cqw; text-align: center; white-space: normal; }

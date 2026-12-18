@@ -5,8 +5,8 @@ import { enableGoals, goalFor, reachGoal } from './goals';
 export type { LeadAgeGate } from './ageGate';
 import { normalizePage, type LandingPageDesign } from './page';
 
-// Для dev используем proxy (настроен в vite.config.ts), для prod — прямой URL
-const API_URL = import.meta.env.VITE_API_BASE_URL || 'https://n8n.lootarena.ru/webhook';
+// Адрес API — свой (`/api`, без CORS) с запасным прямым n8n: см. apiBase.ts.
+import { apiBase, fetchApi } from './apiBase';
 
 export interface ClubLanding {
     club: {
@@ -19,6 +19,8 @@ export interface ClubLanding {
             vk?: string;
             telegram?: string;
             instagram?: string;
+            youtube?: string;
+            tiktok?: string;
             website?: string;
         };
         /** Валюта клуба — по ней выбирается формат телефона (RUB → +7, BYN → +375, UZS → +998). */
@@ -240,12 +242,11 @@ async function callPublicAPI(action: string, data: Record<string, any> = {}, tim
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     let response: Response;
     try {
-        response = await fetch(`${API_URL}/public/clubform`, {
+        response = await fetchApi('/public/clubform', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action, ...data }),
-            ...(ctrl ? { signal: ctrl.signal } : {}),
-        });
+        }, ctrl?.signal);
     } catch (e) {
         if (timer) clearTimeout(timer);
         throw new PublicApiError('network', e instanceof Error ? e.message : String(e));
@@ -372,7 +373,7 @@ export async function trackView(formId: string, utm: {
 }
 
 // ── Поведенческая аналитика «кто что тыкает» (lead-forms v2, Фаза 1) ──
-const EVENT_URL = `${API_URL}/public/clubform-event`;
+const eventUrl = () => `${apiBase()}/public/clubform-event`;
 
 export function getSessionId(): string {
     try {
@@ -426,9 +427,9 @@ export function trackEvent(
     try {
         // sendBeacon возвращает false, если очередь браузера переполнена — тогда пробуем fetch.
         const queued = useBeacon && !!navigator.sendBeacon
-            && navigator.sendBeacon(EVENT_URL, new Blob([body], { type: EVENT_CONTENT_TYPE }));
+            && navigator.sendBeacon(eventUrl(), new Blob([body], { type: EVENT_CONTENT_TYPE }));
         if (!queued) {
-            fetch(EVENT_URL, { method: 'POST', headers: { 'Content-Type': EVENT_CONTENT_TYPE }, body, keepalive: true }).catch(() => { });
+            fetch(eventUrl(), { method: 'POST', headers: { 'Content-Type': EVENT_CONTENT_TYPE }, body, keepalive: true }).catch(() => { });
         }
     } catch { /* трекинг не критичен */ }
 }

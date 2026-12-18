@@ -41,6 +41,33 @@
 		respond "ok" 200
 	}
 
+	# 0) API страницы с её же адреса (18.12.2026, «Сектор»): /api/public/<ручка> → n8n /webhook/public/<ручка>.
+	#    Свой адрес не требует CORS-предзапроса и второго домена — на айфоне (iOS 27) запрос к
+	#    n8n.lootarena.ru после предзапроса не уходил, страница висела на «Загрузка». Только три ручки
+	#    страницы, остальное /api/* — 404. Контейнеры n8n — в той же docker-сети dokploy-network
+	#    (имена как в /etc/dokploy/traefik/dynamic/n8n-webhook-procs.yml); основной n8n — запасной.
+	#    IP гостя (антиспам, капча) n8n читает из X-Real-Ip, который ставит Traefik, — Caddy его не трогает.
+	@formApi path /api/public/clubform /api/public/clubform-event /api/public/tournament
+	handle @formApi {
+		uri strip_prefix /api
+		rewrite * /webhook{uri}
+		reverse_proxy lootarena-backend-ep6dpc-n8n-webhook-1-1:5678 lootarena-backend-ep6dpc-n8n-webhook-2-1:5678 lootarena-backend-ep6dpc-n8n-1:5678 {
+			lb_policy first
+			lb_try_duration 5s
+			fail_duration 30s
+			health_uri /healthz
+			health_interval 10s
+			header_down -Content-Security-Policy
+			transport http {
+				response_header_timeout 120s
+			}
+		}
+	}
+	handle /api/* {
+		header Cache-Control "no-store"
+		respond 404
+	}
+
 	# 1) Файлы сборки: хеш содержимого в имени, поэтому кэш навсегда.
 	#    Здесь НЕТ try_files намеренно: отсутствующий чанк обязан отдать 404, а не index.html.
 	#    `immutable` вешаем только на существующий файл: иначе браузер запомнил бы «навсегда» и сам
