@@ -79,20 +79,20 @@ export const ContactButton: React.FC<{ contacts: PageContacts; isDesktop: boolea
         const c = list[0];
         return (
             <a className="lf-btn lf-act lf-btn--glass" href={c.url} {...linkProps(c.url)} onClick={() => onEvent('page_contact_click', { via: c.via })}>
-                {ICON[c.via]}{LABEL[c.via]}
+                {ICON[c.via]}<span className="lf-act-t">{LABEL[c.via]}</span>
             </a>
         );
     }
     const close = () => { setHost(null); requestAnimationFrame(() => btnRef.current?.focus()); };
     return (
         <>
-            <button ref={btnRef} type="button" className="lf-btn lf-act lf-btn--glass" aria-haspopup="dialog"
+            <button ref={btnRef} type="button" className="lf-btn lf-act lf-btn--glass" aria-haspopup="dialog" aria-label="Контакты"
                 onClick={(e) => {
                     // Полоса кнопок с размытием фона запирает position:fixed — лист выносим в корень страницы (там её цвета).
                     setHost((e.currentTarget.closest('.lf-page') as HTMLElement | null) ?? document.body);
                     onEvent('page_contact_open', { n: list.length });
                 }}>
-                <PhoneIcon />Контакты
+                <PhoneIcon /><span className="lf-act-t">Контакты</span>
             </button>
             {open && createPortal(<Sheet contacts={contacts} isDesktop={isDesktop} onClose={close} onEvent={onEvent} />, host!)}
         </>

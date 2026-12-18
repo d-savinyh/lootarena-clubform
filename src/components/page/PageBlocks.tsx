@@ -120,9 +120,10 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
                 <span className="lf-label">обновляются сами</span>
             </div>
             {zones.map((z) => (
+                // Цена — одной строкой («Сектор» 18.12.2026: при длинной зоне «от 99 ₽/ч» ломалось столбиком в три строки).
                 <div key={z.zone} style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '10px 0', borderTop: '1px solid var(--lf-line)' }}>
-                    <span style={{ flexGrow: 1, fontSize: 17 }}>{z.zone}</span>
-                    <span className="lf-num" style={{ fontSize: 17, textAlign: 'right' }}>
+                    <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 17, overflowWrap: 'anywhere' }}>{z.zone}</span>
+                    <span className="lf-num" style={{ flex: 'none', fontSize: 17, textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {z.hourFrom !== null
                             ? `от ${formatMoney(z.hourFrom, cur)}/ч`
                             : z.packetFrom ? `от ${formatMoney(z.packetFrom.price, cur)} за ${formatMinutes(z.packetFrom.minutes)}` : ''}
@@ -138,14 +139,14 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
                 <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
                     {zones.map((z) => (
                         <div key={z.zone}>
-                            <div className="lf-kicker" style={{ marginBottom: 6 }}>{z.zone}</div>
+                            <div className="lf-kicker" style={{ marginBottom: 6, overflowWrap: 'anywhere' }}>{z.zone}</div>
                             {z.items.map((p, i) => (
                                 <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid var(--lf-line)' }}>
-                                    <div style={{ flexGrow: 1, minWidth: 0 }}>
+                                    <div style={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                                         <div style={{ fontSize: 15, fontWeight: 600 }}>{p.title}{p.minutes ? ` · ${formatMinutes(p.minutes)}` : ''}</div>
                                         {p.schedule && <div className="lf-label" style={{ marginTop: 2 }}>{p.schedule}</div>}
                                     </div>
-                                    <div style={{ fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                    <div style={{ flex: 'none', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>
                                         {formatMoney(p.price, p.currency || cur)}{p.minutes ? '' : '/ч'}
                                     </div>
                                 </div>
@@ -349,22 +350,23 @@ export const SocialIcon: React.FC<{ kind: SocialKind; size?: number }> = ({ kind
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={SOCIAL_PATHS[kind]} fill="currentColor" /></svg>
 );
 
-/** `tone` — цвет кнопок: null — нейтральные; иначе фон и цвет знака (контраст считает PageLanding). */
+/** `tone` — цвет кнопок: null — нейтральные; иначе фон и цвет знака (контраст считает PageLanding).
+ *  18.12.2026 «Сектор»: шесть сетей в три колонки обрезались до «ВКон…», «YouT…» — теперь две колонки на телефоне
+ *  (три на компьютере), подпись целиком, нечётная последняя кнопка — во всю ширину; над кнопками — заголовок. */
 export const SocialBlock: React.FC<{ links: SocialLink[]; tone?: { bg: string; fg: string } | null; onEvent?: Track }> = ({ links, tone, onEvent }) => (
-    <nav aria-label="Клуб в соцсетях"
-        style={{
-            display: 'grid', gridTemplateColumns: `repeat(${links.length === 4 ? 2 : Math.min(links.length, 3)}, minmax(0, 1fr))`, gap: 8,
-            ...(tone ? { '--lf-accent': tone.bg, '--lf-on-accent': tone.fg } as React.CSSProperties : {}),
-        }}>
-        {links.map((l) => (
-            <a key={l.label} className={`lf-btn${tone ? ' lf-btn--accent' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer"
-                style={{ minWidth: 0 }}
-                onClick={() => onEvent?.('page_social_click', { net: l.kind })}>
-                <SocialIcon kind={l.kind} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.label}</span>
-            </a>
-        ))}
-    </nav>
+    <section aria-labelledby="lf-social-h" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <h2 id="lf-social-h" className="lf-h2" style={{ padding: '0 4px' }}>Мы в соцсетях</h2>
+        <nav aria-label="Клуб в соцсетях" className="lf-social"
+            style={tone ? { '--lf-accent': tone.bg, '--lf-on-accent': tone.fg } as React.CSSProperties : undefined}>
+            {links.map((l) => (
+                <a key={l.label} className={`lf-btn${tone ? ' lf-btn--accent' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer"
+                    onClick={() => onEvent?.('page_social_click', { net: l.kind })}>
+                    <SocialIcon kind={l.kind} />
+                    <span className="lf-social-t">{l.label}</span>
+                </a>
+            ))}
+        </nav>
+    </section>
 );
 
 // ─── Наши клубы ───────────────────────────────────────────────────────────────
@@ -395,7 +397,7 @@ export const ClubsBlock: React.FC<{ clubs: PageClub[]; onEvent?: Track }> = ({ c
                     {cities.map((c) => (
                         <button key={c} type="button" aria-pressed={c === city}
                             className={`lf-btn${c === city ? ' lf-btn--accent' : ''}`}
-                            style={{ height: 36, padding: '0 14px', borderRadius: 999, fontSize: 14 }}
+                            style={{ height: 40, padding: '0 16px', borderRadius: 999, fontSize: 14 }}
                             onClick={() => { setCity(c); onEvent?.('page_city_select', { city: c }); }}>
                             {c}
                         </button>
@@ -411,10 +413,10 @@ export const ClubsBlock: React.FC<{ clubs: PageClub[]; onEvent?: Track }> = ({ c
                         <div key={c.name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '1px solid var(--lf-line)' }}>
                             <div style={{ flexGrow: 1, minWidth: 0 }}>
                                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                                    <span style={{ fontSize: 17, fontWeight: 600 }}>{c.name}</span>
+                                    <span style={{ fontSize: 17, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{c.name}</span>
                                     {c.current && <span className="lf-kicker" style={{ color: 'var(--brand-green-ink)' }}>вы здесь</span>}
                                 </div>
-                                {sub && <div className="lf-label" style={{ marginTop: 2 }}>{sub}</div>}
+                                {sub && <div className="lf-label" style={{ marginTop: 2, overflowWrap: 'anywhere' }}>{sub}</div>}
                             </div>
                             {route && (
                                 <a className="lf-btn" href={route} target="_blank" rel="noopener noreferrer"

@@ -323,6 +323,8 @@
 .lf-btn:hover { filter: brightness(1.15); }
 .lf-btn--accent { background: var(--lf-accent); color: var(--lf-on-accent); }
 .lf-page :focus-visible { outline: 2px solid color-mix(in srgb, var(--lf-free) 50%, transparent); outline-offset: 2px; }
+/* Не больше двух строк с многоточием: имя и адрес клуба в шапке (полный адрес — в блоке карты). */
+.lf-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .lf-scroll-x { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .lf-scroll-x::-webkit-scrollbar { display: none; }
 .lf-scroll-x > * { scroll-snap-align: start; flex-shrink: 0; }
@@ -428,10 +430,18 @@
   background: var(--brand-surface-glass); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--lf-line);
 }
 .lf-actions-bar .lf-btn { height: 48px; padding: 0 12px; gap: 6px; font-size: 14px; white-space: nowrap; }
-.lf-actions-bar .lf-act { flex: 1 1 0; min-width: 0; max-width: 240px; }
+/* Ширина кнопок — по подписи (у «Забронировать» она длиннее, чем у «Контакты»), остаток места — поровну. */
+.lf-actions-bar .lf-act { flex: 1 1 auto; min-width: 0; max-width: 240px; }
 .lf-actions-bar .lf-gift-btn { width: 48px; padding: 0; }
 /* Одна кнопка — на всю ширину панели (значок подарка рядом не считается). */
 .lf-actions-bar[data-n='1'] .lf-act { max-width: none; }
+.lf-act-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Телефон уже 390 px (iPhone SE/mini — 375, Android — 360): «Забронировать» целиком не помещалась рядом с «Контакты» и значком подарка —
+   вторая кнопка становится квадратной со значком (подпись остаётся для экранного диктора). */
+@media (max-width: 389px) {
+  .lf-actions-bar[data-n='2'] .lf-btn--glass.lf-act { flex: 0 0 48px; width: 48px; padding: 0; }
+  .lf-actions-bar[data-n='2'] .lf-btn--glass.lf-act .lf-act-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .lf-actions-row { display: flex; gap: var(--brand-space-2); flex-wrap: wrap; }
 .lf-actions-row .lf-act { flex: 1 1 0; min-width: 140px; }
 .lf-btn--glass { background: var(--brand-surface-glass); border: 1px solid var(--lf-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -448,6 +458,8 @@
   font-size: 14px; line-height: 1.4; animation: fade-in-up var(--brand-dur-base) var(--brand-ease-out) both;
 }
 .lf-cookie a { color: var(--brand-green-ink); font-weight: 600; text-decoration: underline; }
+/* Компьютер: плашка — в левом нижнем углу, а не по центру: по центру она закрывала кнопку «Забрать подарок» правой колонки. */
+@media (min-width: 1024px) { .lf-cookie { left: var(--brand-space-5); right: auto; margin: 0; max-width: 400px; } }
 .lf-cookie-btns { display: flex; gap: var(--brand-space-2); }
 .lf-cookie-btns button {
   flex: 1 1 0; height: 44px; border-radius: var(--brand-radius-button-m); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
@@ -465,13 +477,28 @@
   8% { transform: rotate(3deg) scale(1); }
 }
 /* Соцсети в меню-«бургере» — строкой знаков внизу. */
+/* Соцсети: две колонки на телефоне, три на компьютере; нечётная последняя — во всю ширину. */
+.lf-social { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--brand-space-2); }
+.lf-social .lf-btn { min-width: 0; padding: 0 var(--brand-space-3); }
+.lf-social > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.lf-social-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 1024px) {
+  .lf-social { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lf-social > a:last-child:nth-child(odd) { grid-column: auto; }
+  .lf-social > a:only-child { grid-column: 1 / -1; }
+}
 .lf-menu-soc { display: flex; gap: var(--brand-space-2); margin-top: var(--brand-space-1); padding: var(--brand-space-2) var(--brand-space-1) var(--brand-space-1); border-top: 1px solid var(--lf-line); }
 .lf-menu-soc a { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--brand-radius-button-s); background: var(--lf-raised); color: var(--lf-ink); }
 .lf-menu-soc a:hover { filter: brightness(1.15); }
 /* Преимущества под шапкой: значок из набора + короткий текст. */
 .lf-perks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--brand-space-2); }
 .lf-perk { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: var(--brand-radius-inner); background: var(--lf-surface); border: 1px solid var(--lf-line); font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--lf-ink); }
-.lf-perk > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.lf-perk > span:last-child { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+/* Узкий телефон: в две колонки тексту оставалось ~74 px, и «Мониторы» рвались «Монитор|ы» — значок и поля меньше. */
+@media (max-width: 374px) {
+  .lf-perk { gap: var(--brand-space-2); padding: var(--brand-space-2) 10px; font-size: 13px; }
+  .lf-perk-ico { width: 28px; height: 28px; }
+}
 .lf-perk-ico { flex: 0 0 auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--brand-radius-button-s); background: color-mix(in srgb, var(--lf-accent) 16%, transparent); color: var(--lf-accent); }
 .lf-page[data-theme='light'] .lf-perk-ico { color: var(--lf-ink); }
 @media (min-width: 1024px) { .lf-perks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -541,9 +568,9 @@ video.lf-story-full { object-fit: contain; }
 .lf-story-blur { filter: blur(24px) brightness(.55); transform: scale(1.15); }
 /* Видео у подарка (п.8): кнопки под формой, по одной в строку — подпись целиком, нажимать удобно большим пальцем. */
 .lf-gift-videos { display: flex; flex-direction: column; gap: 8px; }
-.lf-gift-video { width: 100%; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px 0 8px; text-align: left; }
+.lf-gift-video { width: 100%; height: auto; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 8px 16px 8px 8px; text-align: left; }
 .lf-gift-video-play { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--lf-accent); color: var(--lf-on-accent); }
-.lf-gift-video-t { min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-gift-video-t { min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .lf-gift-video-h { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lf-story-full.lf-story-media--text { background: linear-gradient(160deg, color-mix(in srgb, var(--lf-accent) 55%, var(--brand-night)), var(--brand-night)); }
 .lf-story-tap { position: absolute; inset: 0; z-index: 1; touch-action: pan-y; -webkit-user-select: none; user-select: none; }

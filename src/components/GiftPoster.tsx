@@ -85,6 +85,13 @@ const GiftGlyph: React.FC<{ icon: string }> = ({ icon }) => (
     </svg>
 );
 
+/** Кегль суммы в плитке по длине числа: «500» — крупно, «10 000» — мельче, иначе цифры вылезали за плитку
+ *  и знак «Б» уходил под предмет награды («Сектор», 18.12.2026: подарок «до 10 000 Б»). */
+const fitClass = (shown: string): string => {
+    const n = shown.length;
+    return n <= 3 ? '' : n <= 5 ? ' fit-m' : n <= 7 ? ' fit-l' : ' fit-xl';
+};
+
 export const giftTitleOf = (gift: LeadGift): string =>
     gift.reward_text || (gift.reward_meta?.bonus_amount ? `${gift.reward_meta.bonus_amount} бонусов` : 'Подарок');
 
@@ -124,9 +131,9 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
                 <span className="cf-gp-tile" />
                 {amount ? (
                     amount.prefix ? (
-                        <b className="cf-gp-count is-upto"><em>{amount.prefix}</em><span>{amount.value}</span><small>{amount.unit}</small></b>
+                        <b className={`cf-gp-count is-upto${fitClass(amount.value)}`}><em>{amount.prefix}</em><span>{amount.value}</span><small>{amount.unit}</small></b>
                     ) : (
-                        <b className={`cf-gp-count${amount.unit.length > 3 ? ' is-long' : ''}`}><span>+{amount.value}</span><small>{amount.unit}</small></b>
+                        <b className={`cf-gp-count${amount.unit.length > 3 ? ' is-long' : ''}${fitClass(`+${amount.value}`)}`}><span>+{amount.value}</span><small>{amount.unit}</small></b>
                     )
                 ) : unknown ? (
                     <b className="cf-gp-word">?</b>
