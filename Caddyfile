@@ -49,8 +49,9 @@
 	#    IP гостя (антиспам, капча) n8n читает из X-Real-Ip, который ставит Traefik, — Caddy его не трогает.
 	@formApi path /api/public/clubform /api/public/clubform-event /api/public/tournament
 	handle @formApi {
-		uri strip_prefix /api
-		rewrite * /webhook{uri}
+		# Одной директивой: Caddy сам упорядочивает директивы (rewrite раньше uri), и пара
+		# «uri strip_prefix + rewrite» давала /webhook/api/public/… → 404 от n8n (v0.20.0).
+		uri path_regexp ^/api/public/ /webhook/public/
 		reverse_proxy lootarena-backend-ep6dpc-n8n-webhook-1-1:5678 lootarena-backend-ep6dpc-n8n-webhook-2-1:5678 lootarena-backend-ep6dpc-n8n-1:5678 {
 			lb_policy first
 			lb_try_duration 5s
