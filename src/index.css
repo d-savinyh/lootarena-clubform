@@ -680,3 +680,28 @@ video.lf-story-full { object-fit: contain; }
 .lf-csheet-sub { font-size: 14px; font-weight: 500; color: var(--lf-muted); }
 @keyframes lf-csheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-csheet, .lf-csheet-panel { animation: none; } }
+
+/* ── Скелетон страницы на время загрузки (PageSkeleton.tsx и его зеркало в index.html) ──
+   Повторяет раскладку страницы «Ночь» на телефоне: шапка-карточка 236 px, оффер, карточка с полем и кнопкой.
+   Тот же скелетон стоит в index.html до старта бандла: гость видит страницу с первого кадра, а не чёрный экран. */
+.cf-skel { min-height: 100vh; min-height: 100dvh; background: var(--brand-night); color: var(--brand-ink); }
+.cf-skel-col { max-width: 480px; margin: 0 auto; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 16px; }
+.cf-skel-hero { position: relative; height: 236px; border-radius: var(--brand-radius-card); background: var(--brand-surface); overflow: hidden; }
+.cf-skel-hero-row { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 12px; }
+.cf-skel-logo { width: 52px; height: 52px; flex-shrink: 0; border-radius: 16px; background: var(--brand-surface-raised); }
+.cf-skel-hero-text { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.cf-skel-offer { display: flex; flex-direction: column; gap: 10px; padding: 8px 4px 0; }
+.cf-skel-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; border-radius: var(--brand-radius-card); background: var(--brand-surface); border: 1px solid var(--brand-line); }
+.cf-skel-bar { border-radius: 8px; background: var(--brand-surface-raised); }
+.cf-skel-field { height: 56px; border-radius: var(--brand-radius-inner); background: var(--brand-surface-raised); }
+.cf-skel-card .cf-skel-field:first-of-type { margin-top: 8px; }
+.cf-skel-btn { background: color-mix(in srgb, var(--brand-surface-raised), var(--brand-ink) 8%); }
+/* Блик идёт по плашкам слева направо — «грузится», а не «зависло». Без движения при reduced-motion. */
+.cf-skel-shine { background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--brand-ink) 6%, transparent) 50%, transparent 70%); background-size: 220% 100%; background-repeat: no-repeat; animation: cf-skel-shine 1.5s var(--brand-ease-out) infinite; }
+@keyframes cf-skel-shine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+.cf-skel-note { margin: 0 auto; padding: 0 24px 32px; max-width: 480px; text-align: center; font-size: 14px; font-weight: 500; color: var(--brand-ink-muted); }
+@media (min-width: 1024px) {
+  .cf-skel-col { max-width: 560px; padding-top: 32px; }
+  .cf-skel-hero { height: 280px; }
+}
+@media (prefers-reduced-motion: reduce) { .cf-skel-shine { animation: none; } }

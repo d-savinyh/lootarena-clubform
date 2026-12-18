@@ -41,6 +41,7 @@ const ClubHeader: React.FC<ClubHeaderProps> = ({ clubName, clubLogo, coverUrl, a
                 {coverUrl ? (
                     <img
                         src={coverUrl}
+                        fetchPriority="high"
                         alt={`${clubName} cover`}
                         className="absolute inset-0 w-full h-full object-cover"
                     />
@@ -117,6 +118,7 @@ const ClubHeader: React.FC<ClubHeaderProps> = ({ clubName, clubLogo, coverUrl, a
                 <div className="relative w-full h-40 rounded-2xl overflow-hidden mb-5">
                     <img
                         src={coverUrl}
+                        fetchPriority="high"
                         alt={`${clubName} cover`}
                         className="w-full h-full object-cover"
                     />

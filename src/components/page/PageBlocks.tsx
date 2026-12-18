@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazyRetry } from '../../utils/recovery';
 import type { LandingPageDesign, PageClub, PageHall, PageTheme } from '../../utils/page';
 import { formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
@@ -6,7 +7,8 @@ import type { SocialKind, SocialLink } from '../../utils/socialLinks';
 type Track = (type: string, meta?: Record<string, unknown>) => void;
 
 // Схема зала — отдельный чанк: грузится, только когда блок почти на экране (первый экран страницы не тяжелеет).
-const HallScheme = lazy(() => import('./HallScheme'));
+// lazyRetry: недоехавший чанк — повтор и перезагрузка, а не сломанный блок до конца визита.
+const HallScheme = lazyRetry(() => import('./HallScheme'));
 
 /** Монтирует детей, когда блок подошёл к экрану (запас 300 px); место под схему держит высоту, чтобы страница не прыгала. */
 const WhenNear: React.FC<{ minHeight: number; children: React.ReactNode }> = ({ minHeight, children }) => {
@@ -333,10 +335,21 @@ export const VideoBlock: React.FC<{ video: NonNullable<LandingPageDesign['video'
     const [ratio, setRatio] = useState(16 / 9);
     const ref = useRef<HTMLVideoElement>(null);
     const poster = video.poster || fallbackPoster || undefined;
+    // Ролик клуба бывает на 100 МБ («Сектор», 18.12.2026): метаданные (пропорции рамки) берём, только когда блок
+    // в полутора-двух экранах от видимой области, — до этого `preload="none"` и постер, первый экран не делит с видео
+    // канал. Запас большой: рамка вертикального ролика меняет высоту по метаданным и должна успеть до появления на экране.
+    const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || near) return;
+        const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: '1200px' });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [near]);
     const vertical = ratio < 1;
     return (
         <section aria-label="Видео клуба" className="lf-card" style={{ position: 'relative', overflow: 'hidden', aspectRatio: String(ratio), maxHeight: vertical ? '80vh' : undefined, padding: 0, background: 'var(--brand-night)' }}>
-            <video ref={ref} src={video.url} poster={poster} preload="metadata" playsInline controls={playing}
+            <video ref={ref} src={video.url} poster={poster} preload={near || playing ? 'metadata' : 'none'} playsInline controls={playing}
                 onPlay={() => setPlaying(true)}
                 onLoadedMetadata={(e) => {
                     const v = e.currentTarget;

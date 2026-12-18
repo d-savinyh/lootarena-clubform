@@ -33,14 +33,26 @@ interface LeadFormProps {
     operator?: LandingOperator | null;
     /** Зарубежные счётчики формы — называем их в тексте согласия. */
     foreignTrackers?: ForeignTracker[];
+    /** Ключ sessionStorage для набранного номера: переживает обрыв, перезагрузку вкладки и восстановление после сбоя. */
+    draftKey?: string;
     /** Автофокус на телефон (по умолчанию да). Выключен, когда форма внизу страницы или есть нижняя панель кнопок: фокус прокрутил бы страницу к форме и спрятал панель. */
     autoFocus?: boolean;
 }
 
-const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, autoFocus = true }) => {
+const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, autoFocus = true, draftKey }) => {
     const [consentOpen, setConsentOpen] = useState(false);
     const fmt = getPhoneFormat(currency);
-    const [phone, setPhone] = useState('');
+    const [phone, setPhone] = useState(() => {
+        if (!draftKey) return '';
+        try { return sessionStorage.getItem(draftKey) || ''; } catch { return ''; }
+    });
+    React.useEffect(() => {
+        if (!draftKey) return;
+        try {
+            if (phone.replace(/\D/g, '').length > fmt.code.length) sessionStorage.setItem(draftKey, phone);
+            else sessionStorage.removeItem(draftKey);
+        } catch { /* нет sessionStorage — номер живёт до перезагрузки */ }
+    }, [phone, draftKey, fmt.code]);
     const [error, setError] = useState('');
     const inputFired = React.useRef(false);
     // Ловушка для ботов: поле скрыто от глаз и от скринридеров, человек его не заполнит
@@ -72,6 +84,16 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
         if (error) setError('');
         if (!inputFired.current) { inputFired.current = true; onEvent?.('field_input', { field: 'phone' }); }
     };
+
+    // Автофокус на телефон — БЕЗ прокрутки (18.12.2026). Атрибут autoFocus прокручивал страницу к полю сразу после
+    // загрузки: на телефоне гость не видел шапку и оффер, а Chrome считал прокрутку вводом и переставал мерить LCP
+    // (Lighthouse старого вида: LCP = надпись «Загрузка» на 44 мс, после неё — NO_LCP). Клавиатуру программный фокус
+    // на телефоне всё равно не открывает. В превью ЕРП (/__preview) без автофокуса: фрейм забирал бы фокус у мастера.
+    React.useEffect(() => {
+        if (IS_PREVIEW || !autoFocus) return;
+        try { inputRef.current?.focus({ preventScroll: true }); } catch { /* старый браузер без опций focus */ }
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- как атрибут autoFocus: только при появлении формы
+    }, []);
 
     React.useLayoutEffect(() => {
         if (caretRef.current === null) return;
@@ -126,8 +148,6 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                     autoComplete="tel"
                     placeholder={fmt.placeholder}
                     required
-                    // В превью ЕРП (/__preview) без автофокуса: фрейм иначе прокручивает страницу к полю и забирает фокус у мастера.
-                    autoFocus={!IS_PREVIEW && autoFocus}
                     value={phone}
                     onChange={handlePhoneChange}
                     onFocus={handlePhoneFocus}

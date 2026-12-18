@@ -8,9 +8,63 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Loot Arena — Клубная форма</title>
+    <!-- Фото и видео клубов лежат на s3.lootarena.ru: соединение открываем заранее, пока грузится бандл и идут данные
+         (DNS + TLS на мобильном — 0,3–0,6 с, которые иначе встают перед фото оффера). -->
+    <link rel="preconnect" href="https://s3.lootarena.ru" />
+    <link rel="dns-prefetch" href="https://s3.lootarena.ru" />
+    <script>
+      /* Спасатель загрузки — до бандла, поэтому без сборки и на ES5. (18.12.2026, «форма открывается всегда»)
+         1) Файл сборки не доехал (обрыв мобильного интернета, вкладка со старым index.html после релиза) —
+            одна перезагрузка в минуту; общий счётчик с бандлом (window.__cfReloadOnce ↔ src/utils/recovery.ts).
+         2) Не помогло — вместо вечного скелетона экран «Страница не загрузилась» с кнопкой.
+         3) Бандл грузится дольше 12 с — под скелетоном строка «Медленный интернет…», чтобы гость не ушёл.
+         Без сети не перезагружаем: браузер показал бы свою страницу «нет подключения» вместо нашей. */
+      (function () {
+        var KEY = 'cf_reload_at', COOLDOWN = 60000;
+        function offline() { return navigator.onLine === false; }
+        function reloadOnce() {
+          if (offline()) return false;
+          try {
+            var last = +sessionStorage.getItem(KEY) || 0;
+            if (Date.now() - last < COOLDOWN) return false;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) { return false; }
+          location.reload();
+          return true;
+        }
+        window.__cfReloadOnce = reloadOnce;
+        function failScreen() {
+          if (window.__cfBooted) return;
+          var root = document.getElementById('root');
+          if (!root) return;
+          root.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0a0b0a;color:#eef2ec;font-family:system-ui,-apple-system,sans-serif;text-align:center">'
+            + '<div><h2 style="font-size:20px;font-weight:800;margin:0 0 8px">Страница не загрузилась</h2>'
+            + '<p style="font-size:14px;color:#9ea39d;max-width:300px;margin:0 auto">Связь оборвалась во время загрузки. Проверьте интернет и обновите страницу</p>'
+            + '<button type="button" onclick="location.reload()" style="margin-top:20px;min-height:44px;padding:0 22px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#eef2ec;font:inherit;font-size:15px;font-weight:700">Обновить</button></div></div>';
+        }
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (!t || t === window || !t.tagName) return;
+          var url = t.src || t.href || '';
+          // modulepreload — лишь подсказка: сам импорт модуля сходит за файлом ещё раз, по нему не перезагружаем.
+          var isEntry = t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet');
+          if (!isEntry || url.indexOf('/assets/') === -1 || window.__cfBooted) return;
+          if (!reloadOnce()) {
+            if (offline()) window.addEventListener('online', function () { location.reload(); }, { once: true });
+            failScreen();
+          }
+        }, true);
+        setTimeout(function () {
+          var n = document.getElementById('cf-boot-slow');
+          if (n && !window.__cfBooted) n.hidden = false;
+        }, 12000);
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Скелетон до старта бандла — зеркало src/components/PageSkeleton.tsx (те же классы из index.css).
+         React заменит его своим таким же скелетоном, а потом страницей. Правишь здесь — правь и там. -->
+    <div id="root"><div class="cf-skel surface-always-dark" role="status" aria-label="Загружаем страницу"><div class="cf-skel-col" aria-hidden="true"><div class="cf-skel-hero cf-skel-shine"><div class="cf-skel-hero-row"><div class="cf-skel-logo"></div><div class="cf-skel-hero-text"><div class="cf-skel-bar" style="width:62%;height:18px"></div><div class="cf-skel-bar" style="width:44%;height:12px"></div></div></div></div><div class="cf-skel-offer"><div class="cf-skel-bar cf-skel-shine" style="width:78%;height:26px"></div><div class="cf-skel-bar cf-skel-shine" style="width:52%;height:26px"></div><div class="cf-skel-bar cf-skel-shine" style="width:92%;height:14px;margin-top:6px"></div><div class="cf-skel-bar cf-skel-shine" style="width:70%;height:14px"></div></div><div class="cf-skel-card"><div class="cf-skel-bar cf-skel-shine" style="width:46%;height:20px"></div><div class="cf-skel-bar cf-skel-shine" style="width:80%;height:12px"></div><div class="cf-skel-field cf-skel-shine"></div><div class="cf-skel-field cf-skel-btn"></div></div></div><p id="cf-boot-slow" class="cf-skel-note" hidden>Медленный интернет — страница загружается…</p></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

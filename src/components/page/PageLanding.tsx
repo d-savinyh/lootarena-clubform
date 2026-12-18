@@ -10,6 +10,7 @@ import { onAccent } from '../../utils/onAccent';
 import { ContactButton } from './ContactSheet';
 import { CalendarIcon, PerkIcon, hasPerkIcon, PhoneIcon, WhatsappIcon } from './perkIcons';
 import { keepNumbers } from '../../utils/typo';
+import { BlockBoundary } from '../ErrorBoundary';
 
 // Лид-формы 2.0: страница клуба по теме и блокам из настроек формы (offer_config.page).
 // Логика заявки, возраста, сетевой формы и экрана успеха остаётся в LandingPage — сюда приходят готовые
@@ -146,7 +147,8 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     }, [blockList.map((b) => b.type).join(','), formAtBottom, formLabel]);
 
     const blocks = blockList.map((b) => (
-        <div key={b.type} id={`lf-sec-${b.type}`} data-lf-sec={b.type} className="lf-sec">{b.node}</div>
+        // Ошибка в одном блоке убирает только его — оффер и форма заявки остаются (ErrorBoundary.tsx).
+        <div key={b.type} id={`lf-sec-${b.type}`} data-lf-sec={b.type} className="lf-sec"><BlockBoundary name={b.type} resetKey={page}>{b.node}</BlockBoundary></div>
     ));
     const formSection = (
         <div id="lf-sec-form" data-lf-sec="form" className="lf-sec" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -334,7 +336,7 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     // и адрес выше обычного, карточка растёт, а не наезжает текстом на светлую часть фото.
     const nightHeader = (
         <div style={{ position: 'relative', minHeight: isDesktop ? 280 : 236, borderRadius: 28, overflow: 'hidden', background: 'var(--lf-surface)', display: 'flex', alignItems: 'flex-end' }}>
-            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} fetchPriority="high" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, color-mix(in srgb, var(--brand-night) 0%, transparent) 22%, color-mix(in srgb, var(--brand-night) 72%, transparent) 58%, color-mix(in srgb, var(--brand-night) 95%, transparent) 100%)' }} />
             <div style={{ position: 'relative', width: '100%', padding: 16, paddingTop: 72, display: 'flex', alignItems: 'center', gap: 12, color: 'var(--brand-on-photo)' }}>
                 {logo(52)}
@@ -354,14 +356,14 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                 )}
                 {nameBlock(true)}
             </div>
-            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ width: '100%', height: isDesktop ? 260 : 200, objectFit: 'cover', borderRadius: 28, display: 'block' }} />}
+            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} fetchPriority="high" style={{ width: '100%', height: isDesktop ? 260 : 200, objectFit: 'cover', borderRadius: 28, display: 'block' }} />}
         </div>
     );
 
     // «Фото на весь экран»: первый экран — фото клуба, оффер и форма начинаются поверх затемнения.
     const photoHero = (
         <div style={{ position: 'relative', height: isDesktop ? 460 : '58vh', minHeight: isDesktop ? undefined : 340, overflow: 'hidden', background: 'var(--lf-surface)' }}>
-            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '30% center' }} />}
+            {cover && <img src={cover} alt={`Зал клуба ${club.name}`} fetchPriority="high" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '30% center' }} />}
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(175deg, color-mix(in srgb, var(--brand-night) 55%, transparent) 0%, color-mix(in srgb, var(--brand-night) 5%, transparent) 24%, color-mix(in srgb, var(--brand-night) 25%, transparent) 45%, color-mix(in srgb, var(--brand-night) 100%, transparent) 100%)' }} />
             {!hasBar && <div style={{ position: 'absolute', top: 20, left: 16, right: 16, maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 10, color: 'var(--brand-on-photo)' }}>
                 {logo(40)}
