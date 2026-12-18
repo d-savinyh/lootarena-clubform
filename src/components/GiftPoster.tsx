@@ -89,7 +89,7 @@ const GiftGlyph: React.FC<{ icon: string }> = ({ icon }) => (
  *  и знак «Б» уходил под предмет награды («Сектор», 18.12.2026: подарок «до 10 000 Б»). */
 const fitClass = (shown: string): string => {
     const n = shown.length;
-    return n <= 3 ? '' : n <= 5 ? ' fit-m' : n <= 7 ? ' fit-l' : ' fit-xl';
+    return n <= 4 ? '' : n === 5 ? ' fit-m' : n <= 7 ? ' fit-l' : ' fit-xl';
 };
 
 export const giftTitleOf = (gift: LeadGift): string =>

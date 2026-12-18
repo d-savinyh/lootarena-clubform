@@ -92,7 +92,8 @@ const ClubSelectScreen: React.FC<Props> = ({ clubs, networkName, logoUrl, theme,
                             const gl = giftsDiffer ? giftLabel(club) : null;
                             const busy = loadingId === club.id;
                             // Адрес «Артем» у клуба в городе Артем — повтор заголовка группы: не показываем.
-                            const addr = club.address && club.address.trim() !== (club.city || '').trim() ? club.address : null;
+                            const norm = (s: string | null | undefined) => (s || '').trim().toLowerCase().replace(/ё/g, 'е');
+                            const addr = club.address && norm(club.address) !== norm(club.city) ? club.address : null;
                             const place = [addr || (g.city ? null : club.city), km != null ? formatKm(km) : null].filter(Boolean).join(' · ');
                             return (
                                 <button key={club.id} type="button" className="lf-card lf-pick-club" disabled={!!loadingId}

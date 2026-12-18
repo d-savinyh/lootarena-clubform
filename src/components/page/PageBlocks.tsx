@@ -206,6 +206,7 @@ const ArrowGlyph: React.FC<{ dir: 1 | -1 }> = ({ dir }) => (
 );
 
 const Lightbox: React.FC<{ images: string[]; index: number; onClose: (last: number) => void }> = ({ images, index, onClose }) => {
+    const rootRef = useRef<HTMLDivElement>(null);
     const trackRef = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
     const idx = useSnapIndex(trackRef, images.length);
@@ -223,6 +224,15 @@ const Lightbox: React.FC<{ images: string[]; index: number; onClose: (last: numb
             if (e.key === 'Escape') closeRefFn.current(idxRef.current);
             if (e.key === 'ArrowRight') scrollToSlide(trackRef.current, Math.min(idxRef.current + 1, n - 1));
             if (e.key === 'ArrowLeft') scrollToSlide(trackRef.current, Math.max(idxRef.current - 1, 0));
+            // Окно модальное: Tab ходит только по его кнопкам (закрыть, ‹, ›), страница под затемнением недоступна.
+            if (e.key === 'Tab') {
+                const btns = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
+                    .filter((b) => b.offsetParent !== null);
+                if (!btns.length) return;
+                const at = btns.indexOf(document.activeElement as HTMLButtonElement);
+                e.preventDefault();
+                btns[(at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+            }
         };
         window.addEventListener('keydown', onKey);
         const prev = document.body.style.overflow;
@@ -237,11 +247,12 @@ const Lightbox: React.FC<{ images: string[]; index: number; onClose: (last: numb
         </button>
     );
     return (
-        <div className="lf-lb" role="dialog" aria-modal="true" aria-label="Фото клуба">
+        <div ref={rootRef} className="lf-lb" role="dialog" aria-modal="true" aria-label="Фото клуба">
             <div ref={trackRef} className="lf-lb-track" onClick={() => onClose(idx)}>
                 {images.map((src, i) => (
                     <div key={src + i} className="lf-lb-slide">
-                        <img src={src} alt={`Фото клуба ${i + 1} из ${n}`} loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'} decoding="async"
+                        {/* Соседи текущего кадра грузятся сразу: в горизонтальной ленте не все браузеры подгружают ленивые заранее. */}
+                        <img src={src} alt={`Фото клуба ${i + 1} из ${n}`} loading={Math.abs(i - index) <= 1 || Math.abs(i - idx) <= 1 ? 'eager' : 'lazy'} decoding="async"
                             draggable={false} onClick={(e) => e.stopPropagation()} />
                     </div>
                 ))}
@@ -262,6 +273,15 @@ export const GalleryBlock: React.FC<{ images: string[]; theme: PageTheme; deskto
     const n = images.length;
     const idx = useSnapIndex(trackRef, n);
     const many = n > 1;
+    // Цель последнего нажатия стрелки: пока лента плавно едет, idx ещё старый, и второй быстрый клик шёл бы в тот же кадр.
+    const aimRef = useRef<{ to: number; at: number } | null>(null);
+    const step = (dir: 1 | -1) => {
+        const aim = aimRef.current;
+        const from = aim && aim.to !== idx && Date.now() - aim.at < 700 ? aim.to : idx;
+        const to = Math.min(Math.max(from + dir, 0), n - 1);
+        aimRef.current = { to, at: Date.now() };
+        scrollToSlide(trackRef.current, to);
+    };
     const show = (i: number) => { setOpen(i); onEvent?.('page_gallery_open', { index: i }); };
     // Закрыли просмотр на другом фото — лента встаёт на него же.
     const close = (last: number) => {
@@ -288,9 +308,9 @@ export const GalleryBlock: React.FC<{ images: string[]; theme: PageTheme; deskto
                 {many && (
                     <>
                         <button type="button" className="lf-gal-arrow is-prev" aria-label="Предыдущее фото" disabled={idx <= 0}
-                            onClick={() => scrollToSlide(trackRef.current, idx - 1)}><ArrowGlyph dir={-1} /></button>
+                            onClick={() => step(-1)}><ArrowGlyph dir={-1} /></button>
                         <button type="button" className="lf-gal-arrow is-next" aria-label="Следующее фото" disabled={idx >= n - 1}
-                            onClick={() => scrollToSlide(trackRef.current, idx + 1)}><ArrowGlyph dir={1} /></button>
+                            onClick={() => step(1)}><ArrowGlyph dir={1} /></button>
                     </>
                 )}
             </div>
