@@ -174,10 +174,17 @@ const HallScheme: React.FC<{ hall: PageHall }> = ({ hall }) => {
                     {plan.objects.map((o, i) => {
                         const w = o.w ?? 1.2, d = o.d ?? 0.6;
                         const name = o.label || OBJ_NAME[o.type];
+                        // Подпись — по ширине предмета на экране: «Холодильник» на узком предмете наезжал на соседний
+                        // «ТВ на стене» (ХБК, 18.12.2026). Не влезает — кегль меньше, совсем не влезает — только подсказка.
+                        const rad = (o.rot * Math.PI) / 180;
+                        const boxW = Math.abs(w * Math.cos(rad)) + Math.abs(d * Math.sin(rad)) + 0.3;
+                        const fit = name ? Math.min(0.36, boxW / (name.length * 0.56)) : 0;
                         return (
                             <g key={i} transform={`translate(${o.x} ${o.y}) rotate(${o.rot})`}>
-                                <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={0.12} fill="color-mix(in srgb, var(--lf-ink) 9%, transparent)" />
-                                {name && <text transform={`rotate(${-o.rot})`} textAnchor="middle" dy="0.35em" fontSize={0.36} fill="var(--lf-muted)">{name}</text>}
+                                <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={0.12} fill="color-mix(in srgb, var(--lf-ink) 9%, transparent)">
+                                    {name && fit < 0.24 && <title>{name}</title>}
+                                </rect>
+                                {name && fit >= 0.24 && <text transform={`rotate(${-o.rot})`} textAnchor="middle" dy="0.35em" fontSize={fit} fill="var(--lf-muted)">{name}</text>}
                             </g>
                         );
                     })}
