@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PagePromo } from '../../utils/page';
 import RichText from '../RichText';
 
@@ -32,15 +32,32 @@ const StoryImage: React.FC<{ src: string; className: string; lazy?: boolean }> =
     );
 };
 
+/** Кадр истории: видео акции, одна из её картинок (до 5, 18.12.2026) или текст без картинки. */
+interface Slide { p: PagePromo; pi: number; key: string; video: string | null; image: string | null }
+const slidesOf = (promos: PagePromo[]): Slide[] => promos.flatMap((p, pi) => {
+    const out: Slide[] = [];
+    // Видео — первым кадром (картинка акции у него — обложка), доп. картинки — после.
+    if (p.video) out.push({ p, pi, key: `${p.id}-v`, video: p.video, image: p.image });
+    const pics = p.video ? p.images : [p.image, ...p.images].filter((x): x is string => !!x);
+    pics.forEach((src, k) => out.push({ p, pi, key: `${p.id}-${k}`, video: null, image: src }));
+    if (!out.length) out.push({ p, pi, key: `${p.id}-t`, video: null, image: null });
+    return out;
+});
+/** Больше полосок не помещается на телефоне — тогда полоски только кадров открытой акции. */
+const BARS_MAX = 16;
+
 const Thumb: React.FC<{ p: PagePromo }> = ({ p }) => {
-    if (p.image) return <StoryImage src={p.image} className="lf-story-media" lazy />;
+    const cover = p.image || p.images[0];
+    if (cover) return <StoryImage src={cover} className="lf-story-media" lazy />;
     // Кадр видео без картинки: первый кадр, без звука и без загрузки всего файла.
     if (p.video) return <video src={`${p.video}#t=0.1`} muted playsInline preload="metadata" className="lf-story-media" aria-hidden="true" tabIndex={-1} />;
     return <span className="lf-story-media lf-story-media--text" aria-hidden="true" />;
 };
 
 const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () => void; onEvent?: Track }> = ({ promos, start, onClose, onEvent }) => {
-    const [i, setI] = useState(start);
+    const slides = useMemo(() => slidesOf(promos), [promos]);
+    // i — номер кадра (не акции): у акции до 5 картинок, гость листает их как сторис.
+    const [i, setI] = useState(() => Math.max(0, slides.findIndex((x) => x.pi === start)));
     const [paused, setPaused] = useState(false);
     const [muted, setMuted] = useState(true);
     const [videoProgress, setVideoProgress] = useState(0);
@@ -50,16 +67,17 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
     const holdRef = useRef<number | null>(null);
     const heldRef = useRef(false);
     const touchY = useRef<number | null>(null);
-    const p = promos[i];
+    const slide = slides[Math.min(i, slides.length - 1)];
+    const p = slide.p;
     // Текст раскрыт или удержание — история стоит; без автолистания при «уменьшить движение».
     const auto = !reducedMotion();
     const stopped = paused || textOpen;
 
     // Закрытие после последней — вне обновления состояния (иначе родитель меняется во время отрисовки).
     const next = useCallback(() => {
-        if (i + 1 >= promos.length) { onClose(); return; }
+        if (i + 1 >= slides.length) { onClose(); return; }
         setVideoProgress(0); setTextOpen(false); setI(i + 1);
-    }, [i, promos.length, onClose]);
+    }, [i, slides.length, onClose]);
     const prev = useCallback(() => { setVideoProgress(0); setTextOpen(false); setI(Math.max(0, i - 1)); }, [i]);
 
     // Прокрутка страницы под историей заперта; фокус — на «Закрыть».
@@ -81,6 +99,12 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
         return () => document.removeEventListener('keydown', onKey);
     }, [next, prev, onClose]);
 
+    // Следующая картинка грузится заранее — на медленной сети кадр не мигает пустым.
+    useEffect(() => {
+        const nx = slides[i + 1];
+        if (nx?.image) { const im = new Image(); im.decoding = 'async'; im.src = nx.image; }
+    }, [i, slides]);
+
     useEffect(() => {
         const v = videoRef.current;
         if (!v) return;
@@ -100,20 +124,21 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
     };
     const onPointerCancel = () => { if (holdRef.current) window.clearTimeout(holdRef.current); setPaused(false); };
 
-    const progressOf = (k: number) => (k < i ? 1 : k > i ? 0 : p.video ? videoProgress : -1);
+    const progressOf = (k: number) => (k < i ? 1 : k > i ? 0 : slide.video ? videoProgress : -1);
+    const bars = slides.map((x, k) => ({ x, k })).filter(({ x }) => slides.length <= BARS_MAX || x.pi === slide.pi);
 
     return (
         <div className="lf-story-viewer surface-always-dark" role="dialog" aria-modal="true" aria-label={`Акция: ${p.title}`}
             onTouchStart={(e) => { touchY.current = e.touches[0].clientY; }}
             onTouchEnd={(e) => { if (touchY.current !== null && e.changedTouches[0].clientY - touchY.current > 90) onClose(); touchY.current = null; }}>
             <div className="lf-story-frame">
-                {p.video ? (
-                    <video key={p.id} ref={videoRef} src={p.video} poster={p.image || undefined} className="lf-story-full" playsInline muted={muted} autoPlay
-                        onPlay={() => onEvent?.('page_promo_video', { i, title: p.title })}
+                {slide.video ? (
+                    <video key={slide.key} ref={videoRef} src={slide.video} poster={slide.image || undefined} className="lf-story-full" playsInline muted={muted} autoPlay
+                        onPlay={() => onEvent?.('page_promo_video', { i: slide.pi, title: p.title })}
                         onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration) setVideoProgress(v.currentTime / v.duration); }}
                         onEnded={() => (auto ? next() : setVideoProgress(1))} />
-                ) : p.image ? (
-                    <StoryImage key={p.id} src={p.image} className="lf-story-full" />
+                ) : slide.image ? (
+                    <StoryImage key={slide.key} src={slide.image} className="lf-story-full" />
                 ) : (
                     <span className="lf-story-full lf-story-media--text" aria-hidden="true" />
                 )}
@@ -123,12 +148,12 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
 
                 <div className="lf-story-top">
                     <div className="lf-story-bars" aria-hidden="true">
-                        {promos.map((x, k) => {
+                        {bars.map(({ x, k }) => {
                             const v = progressOf(k);
                             return (
-                                <span key={x.id} className="lf-story-bar">
+                                <span key={x.key} className="lf-story-bar">
                                     {v === -1 ? (
-                                        <span key={`${x.id}-${i}`} className="lf-story-fill lf-story-fill--run"
+                                        <span key={`${x.key}-${i}`} className="lf-story-fill lf-story-fill--run"
                                             style={{ animationDuration: `${IMAGE_MS}ms`, animationPlayState: stopped || !auto ? 'paused' : 'running' }}
                                             onAnimationEnd={next} />
                                     ) : (
@@ -139,7 +164,7 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
                         })}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        {p.video && (
+                        {slide.video && (
                             <button type="button" className="lf-story-icon" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Включить звук' : 'Выключить звук'}>
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                     <path d="M11 5L6 9H3v6h3l5 4z" />
@@ -168,7 +193,7 @@ const StoryViewer: React.FC<{ promos: PagePromo[]; start: number; onClose: () =>
                             {p.buttons.map((b, k) => (
                                 <a key={k} href={b.url} className={`lf-btn ${k === 0 ? 'lf-btn--accent' : 'lf-btn--glass'}`}
                                     {...(b.url.startsWith('tel:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                                    onClick={() => onEvent?.('page_promo_button', { i, title: p.title, label: b.label })}>{b.label}</a>
+                                    onClick={() => onEvent?.('page_promo_button', { i: slide.pi, title: p.title, label: b.label })}>{b.label}</a>
                             ))}
                         </div>
                     )}

@@ -53,6 +53,8 @@ export const giftAmountOf = (gift: LeadGift, currency?: string): { value: string
  * файлы, что на постерах подарков): бонусы — капсула, деньги — свой арт, кейс — сундук, остальное — подарочный бокс.
  */
 const CASE_RE = /(кейс|case|сундук|контейнер|loot\s*box|pack|пак\b)/i;
+/** Своя картинка подарка (ЕРП, место `leadform_gift`) — только файл нашего S3. */
+const GIFT_IMG_RE = /^https:\/\/s3\.lootarena\.ru\/[A-Za-z0-9/_.%-]+\.(webp|jpe?g|png)$/i;
 export const giftArtOf = (gift: LeadGift): string => {
     const type = String(gift.reward_type || '').toUpperCase();
     const k = type === 'BONUSES' ? 'bonus' : type === 'MONEY' ? 'money'
@@ -107,6 +109,7 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
     const kind: Kind = amount ? 'amount' : 'name';
     const type = String(gift.reward_type || '').toUpperCase();
     const title = giftTitleOf(gift);
+    const ownArt = typeof gift.image === 'string' && GIFT_IMG_RE.test(gift.image) ? gift.image : null;
     // Название — что за подарок: у суммы «Бонусы клуба» / «Деньги на счёт клуба», у остального — сама награда.
     // Мини-игра — всегда подпись клуба («от 50 до 500 бонусов», «до 500 бонусов» или своё название).
     const name = unknown ? 'Зависит от клуба'
@@ -119,7 +122,9 @@ const GiftPoster: React.FC<Props> = ({ gift, clubName, clubLogo, accent, currenc
         // data-ad-area: карточка подарка — часть рекламы, по ней считается площадь надписи о вреде энергетиков.
         <div data-ad-area="gift" className={`cf-gp surface-always-dark animate-fade-in${className ? ` ${className}` : ''}`} style={{ '--club': accent } as React.CSSProperties}>
             <span className="cf-gp-glow" aria-hidden="true" />
-            <img className="cf-gp-art" src={giftArtOf(gift)} alt="" draggable={false} />
+            {/* 18.12.2026 «Сектор» п.5: своя картинка подарка из ЕРП (только наш S3) — вместо предмета набора. */}
+            <img className={`cf-gp-art${ownArt ? ' is-own' : ''}`} src={ownArt || giftArtOf(gift)} alt="" draggable={false}
+                {...(ownArt ? { decoding: 'async' as const } : {})} />
             <span className="cf-gp-plate" aria-hidden="true">
                 <span className="cf-gp-tile" />
                 {amount ? (

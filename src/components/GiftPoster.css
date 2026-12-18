@@ -25,6 +25,8 @@
   pointer-events: none; user-select: none; filter: drop-shadow(var(--brand-shadow-item));
 }
 /* Подарок в плитке: форма «Плитки» с наклоном в цвете клуба (слой .cf-gp-tile), содержимое — ровно поверх. */
+/* Своя картинка клуба (18.12.2026): чуть меньше предмета набора, углы — как у карточек (фото обычно не прозрачное). */
+.cf-gp-art.is-own { width: 44cqw; height: 44cqw; max-width: none; right: 4%; bottom: 31%; object-fit: cover; border-radius: var(--brand-radius-inner); }
 .cf-gp-plate {
   position: absolute; left: 6%; bottom: 31%; z-index: 1; width: 42%;
   display: grid; place-items: center; container-type: inline-size; aspect-ratio: 122 / 123;

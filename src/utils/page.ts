@@ -10,6 +10,8 @@ export type FormAt = 'top' | 'bottom';
 /** Карточка блока «Акции»: только факты клуба простым текстом, картинка — наш S3. */
 export interface PagePromo {
     id: string; title: string; text: string; image: string | null;
+    /** 18.12.2026 «Сектор»: ещё до 4 картинок — в истории акции идут кадрами после первой (наш S3). */
+    images: string[];
     /** 07.12.2026 профиль клуба: видео акции (наш S3, загружено клубом сети) и до двух кнопок «подпись + ссылка». */
     video: string | null;
     buttons: { label: string; url: string }[];
@@ -169,6 +171,9 @@ export function normalizePage(raw: unknown): LandingPageDesign | null {
             title: str(x?.title, 60).trim(),
             text: str(x?.text, 600).trim(),
             image: typeof x?.image === 'string' && S3_RE.test(x.image) ? x.image : null,
+            images: (Array.isArray(x?.images) ? x.images : [])
+                .filter((u: unknown): u is string => typeof u === 'string' && S3_RE.test(u))
+                .slice(0, 4),
             video: typeof x?.video === 'string' && S3_RE.test(x.video) ? x.video : null,
             buttons: (Array.isArray(x?.buttons) ? x.buttons : [])
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- элементы недоверенного массива

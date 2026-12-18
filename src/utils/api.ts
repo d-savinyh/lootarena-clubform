@@ -117,6 +117,8 @@ export interface LeadGift {
         [k: string]: any;
     };
     expires_in_days?: string;
+    /** 18.12.2026: своя картинка подарка из ЕРП; страница берёт только адрес нашего S3. */
+    image?: string;
 }
 
 export interface LeadSubmission {
