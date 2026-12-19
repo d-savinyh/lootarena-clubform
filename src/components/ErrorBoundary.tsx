@@ -1,6 +1,7 @@
 import React from 'react';
 import { isChunkError, reloadOnce } from '../utils/recovery';
 import { clearLandingCache } from '../utils/landingCache';
+import { reportBoundaryError } from '../utils/clientErrors';
 
 // Границы ошибок рендера. Без них любая ошибка в любом блоке (неожиданное поле в ответе, недоехавший чанк)
 // стирает React-дерево целиком — гость видит пустой чёрный экран и уходит.
@@ -16,9 +17,10 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
         return { error };
     }
 
-    componentDidCatch(error: Error) {
+    componentDidCatch(error: Error, info?: React.ErrorInfo) {
         console.error('[clubform] render error:', error);
         if (isChunkError(error)) { reloadOnce('boundary'); return; }
+        reportBoundaryError(error, info?.componentStack ?? undefined, 'AppErrorBoundary');
         // Страница упала на данных: кэш прошлого визита мог их и принести — стираем, иначе «Обновить» и повторный
         // вход по ссылке из СМС падали бы снова из кэша до 3 суток (ревью 18.12.2026).
         clearLandingCache();
@@ -58,9 +60,10 @@ export class BlockBoundary extends React.Component<{ name: string; resetKey?: un
         if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false });
     }
 
-    componentDidCatch(error: Error) {
+    componentDidCatch(error: Error, info?: React.ErrorInfo) {
         console.error(`[clubform] block «${this.props.name}» failed:`, error);
-        if (isChunkError(error)) reloadOnce('block');
+        if (isChunkError(error)) { reloadOnce('block'); return; }
+        reportBoundaryError(error, info?.componentStack ?? undefined, `BlockBoundary:${this.props.name}`);
     }
 
     render() {
