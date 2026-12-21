@@ -485,6 +485,8 @@ export interface EvtCtx {
 // (24.10.2026: abandon был у 71 сессии за неделю из тысяч). Сервер разбирает JSON из строки сам
 // (`clubform_track_event_raw`).
 const EVENT_CONTENT_TYPE = 'text/plain;charset=UTF-8';
+// ⚠️ Новый тип события — сначала в список разрешённых `public.clubform_track_event` (ЕРП, миграция): иначе сервер
+// молча отвечает `unknown event_type`, и события нет нигде (21.12.2026: page_seat_open, page_map_full, галочки).
 export function trackEvent(
     formId: string,
     eventType: string,
