@@ -15,6 +15,8 @@ interface Props {
     onShown: () => void;
     onAccept: () => void;
     onDecline: () => void;
+    /** Крестик (v0.27.0): закрыть без выбора — до конца визита; галочка согласия в форме по-прежнему включает Метрику. */
+    onClose?: () => void;
     /** Вид: compact — две равные кнопки (с 04.12); prominent — «Принять» главной кнопкой, «Отказаться» ссылкой (стенд 21.12). */
     look?: 'compact' | 'prominent';
 }
@@ -32,7 +34,10 @@ function bannerText(metrika: boolean, trackers: string[], webvisor: boolean): st
     return extras.length ? `${base} С вашего согласия — ещё ${extras.join(', ')}.` : base;
 }
 
-const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, onAccept, onDecline, look = 'compact' }) => {
+const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, onAccept, onDecline, onClose, look = 'compact' }) => {
+    // «Подробнее» раскрывает пояснение в самой плашке: ссылка уводила со страницы (во встроенном браузере VK/Telegram
+    // новая вкладка открывается поверх формы, и вернуться неудобно). Полная политика — ссылкой внутри пояснения.
+    const [more, setMore] = useState(false);
     // Пока гость вводит номер, плашка не закрывает поле (клавиатура и так съедает пол-экрана).
     const [typing, setTyping] = useState(false);
     useEffect(() => {
@@ -56,11 +61,24 @@ const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, o
         <div className={`lf-cookie surface-always-dark${look === 'prominent' ? ' lf-cookie--prominent' : ''}`} role="region" aria-label="Cookie" style={typing ? { display: 'none' } : undefined}>
             {look === 'prominent' ? (
                 <div className="lf-cookie-body">
+                    {onClose && (
+                        <button type="button" className="lf-cookie-close" onClick={onClose} aria-label="Закрыть">
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                        </button>
+                    )}
                     <div className="lf-cookie-title">Мы используем cookie</div>
                     <span>
                         Чтобы страница работала удобнее, а клуб мог предлагать вам подходящие акции.{' '}
-                        <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Подробнее</a>
+                        {!more && <button type="button" className="lf-cookie-more" onClick={() => setMore(true)} aria-expanded={false}>Подробнее</button>}
                     </span>
+                    {more && (
+                        <ul className="lf-cookie-details">
+                            <li>«Принять» включит счётчики посещений и рекламы, которые подключил клуб (Яндекс Метрика, VK Реклама). Так клуб видит, какая реклама приводит гостей.</li>
+                            <li>«Отказаться» — страница работает так же, сторонние счётчики не загружаются.</li>
+                            <li>Имя и номер телефона рекламным системам не передаются.</li>
+                            <li><a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a></li>
+                        </ul>
+                    )}
                 </div>
             ) : (
                 <span>

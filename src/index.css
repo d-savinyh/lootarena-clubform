@@ -529,6 +529,13 @@
 .lf-check { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px; cursor: pointer; }
 .lf-cookie-body { display: flex; flex-direction: column; gap: var(--brand-space-1); }
 .lf-cookie-title { font-size: 17px; font-weight: 700; line-height: 1.25; }
+/* v0.27.0: «Подробнее» — тихая кнопка (не акцент), раскрывает пояснение в плашке; крестик — закрыть без выбора. */
+.lf-cookie--prominent .lf-cookie-body { position: relative; padding-right: 28px; }
+.lf-cookie-more { padding: 0; border: 0; background: none; font: inherit; color: var(--brand-ink-muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.lf-cookie-details { margin: var(--brand-space-2) 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: var(--brand-space-1); font-size: 13px; color: var(--brand-ink-muted); list-style: disc; }
+.lf-cookie-details a { color: var(--brand-ink-muted); font-weight: 400; }
+.lf-cookie-close { position: absolute; top: -8px; right: -10px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--brand-ink-muted); cursor: pointer; }
+.lf-cookie-close:hover { background: var(--brand-surface-raised); }
 /* Значок подарка справа от «Связаться»: квадрат во всю высоту кнопки; раз в 7 с — короткое покачивание (первые ~9 % цикла). */
 .lf-gift-btn { flex: 0 0 auto; width: 48px; padding: 0; color: var(--lf-accent); animation: lf-gift-nudge 7s ease-in-out 3s infinite; transform-origin: 50% 80%; }
 .lf-topbar .lf-gift-btn { width: 40px; }

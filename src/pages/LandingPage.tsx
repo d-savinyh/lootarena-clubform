@@ -16,6 +16,9 @@ const importClubSelect = () => import('../components/page/ClubSelectScreen');
 const PageLanding = lazyRetry(importPageLanding);
 const ClubSelectScreen = lazyRetry(importClubSelect);
 import CookieBanner from '../components/CookieBanner';
+
+/** Плашку cookie закрыли крестиком — не показываем до конца визита (sessionStorage, v0.27.0). */
+const COOKIE_CLOSED_KEY = 'la_cookie_closed';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import type { LandingPageDesign } from '../utils/page';
 import { onAccent as onAccentColor } from '../utils/onAccent';
@@ -86,6 +89,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     const [showSuccess, setShowSuccess] = useState(false);
     // Плашка cookie: выбор гостя (la_cookie_v1, 180 дней); null — не отвечал, счётчики в этот визит не грузим.
     const [cookieChoice, setCookieChoice] = useState<CookieChoice | null>(() => readCookieChoice());
+    const [cookieClosed, setCookieClosed] = useState<boolean>(() => { try { return sessionStorage.getItem(COOKIE_CLOSED_KEY) === '1'; } catch { return false; } });
     const [submitted, setSubmitted] = useState(false);
     const [giftStatus, setGiftStatus] = useState<GiftStatus>();
     const [giftReason, setGiftReason] = useState<GiftReason>();
@@ -658,7 +662,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // Плашку показываем, только если на форме есть что включать (Метрика или пиксели): без них «Принять» ничего не меняет.
     const tr = landing.form.tracking;
     const hasTrackers = !!(tr?.metrika || tr?.vk_pixel || tr?.top_mail || tr?.meta || tr?.gtag);
-    const cookieBanner = hasTrackers && !ageLocked && !showSuccess && !IS_PREVIEW && cookieChoice === null ? (
+    const cookieBanner = hasTrackers && !ageLocked && !showSuccess && !IS_PREVIEW && cookieChoice === null && !cookieClosed ? (
         <CookieBanner
             metrika={!!landing.form.tracking?.metrika}
             trackers={[(landing.form.tracking?.vk_pixel || landing.form.tracking?.top_mail) && 'VK Пиксель', landing.form.tracking?.meta && 'Meta', landing.form.tracking?.gtag && 'Google'].filter(Boolean) as string[]}
@@ -672,6 +676,13 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                 injectPixels(landing.form.tracking, landing.form.id);
             }}
             onDecline={() => { writeCookieChoice('decline'); setCookieChoice('decline'); track('cookie_decline'); }}
+            onClose={() => {
+                // Крестик — не согласие и не отказ: плашка прячется до конца визита (вкладки), выбор не записывается.
+                // Галочка согласия в форме тогда по-прежнему включает Метрику и пиксель VK (readCookieChoice() !== 'decline').
+                try { sessionStorage.setItem(COOKIE_CLOSED_KEY, '1'); } catch { /* приватный режим */ }
+                setCookieClosed(true);
+                track('cookie_close');
+            }}
         />
     ) : null;
 
