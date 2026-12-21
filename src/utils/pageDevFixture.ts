@@ -52,7 +52,7 @@ export const pageDevFixture = (theme: string) => ({
             { name: 'Open Space', total: 10, available: 8, specs: { cpu: 'Core i5-12400F', gpu: 'RTX 3070', ram: '32 ГБ', monitor: '165 Гц' } },
             { name: 'SOLO', total: 2, available: 1 },
             { name: 'SOLO STREAM', total: 1, available: 0 },
-            { name: 'VIP', total: 10, available: 8 },
+            { name: 'VIP', total: 10, available: 8, specs: { cpu: 'Ryzen 7 7800X3D', gpu: 'RTX 5070 Ti', ram: '32 ГБ', monitor: '360 Гц', note: 'Кресла DXRacer, наушники HyperX' } },
         ],
     },
     prices: [

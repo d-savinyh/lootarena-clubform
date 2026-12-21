@@ -1,8 +1,8 @@
 import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lazyRetry } from '../../utils/recovery';
-import type { LandingPageDesign, PageClub, PageHall, PageTheme } from '../../utils/page';
-import { compactPrices, formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
+import type { HallSeat, LandingPageDesign, PageClub, PageHall, PageTheme, PageZoneSpecs } from '../../utils/page';
+import { compactPrices, formatMinutes, formatMoney, freshnessLabel, summarizePrices } from '../../utils/page';
 import type { CompactPrice } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
 
@@ -39,19 +39,85 @@ const SeatStrip: React.FC<{ free: number; total: number; label: string }> = ({ f
     </span>
 );
 
-/** Железо зоны под строкой «свободно»: видеокарта, процессор, память, герцовка (23.11.2026, «Сектор»). */
-const ZoneSpecs: React.FC<{ specs: NonNullable<LandingPageDesign['free']>['zones'][number]['specs'] }> = ({ specs }) => {
-    const line = specsLine(specs);
-    if (!line && !specs?.note) return null;
+// Железо — строками с иконками (21.12.2026, «Сектор»: «к железу иконки, чтобы атмосфернее»). Иконки — контуром,
+// цветом подписи; порядок как в specsLine: видеокарта первой — её гость ищет.
+const SPEC_ICONS: Record<'gpu' | 'cpu' | 'ram' | 'monitor', React.ReactNode> = {
+    gpu: <><rect x="2" y="7" width="20" height="10" rx="2" /><circle cx="9" cy="12" r="2.5" /><circle cx="16" cy="12" r="2.5" /><path d="M5 17v3M2 9H1" /></>,
+    cpu: <><rect x="6" y="6" width="12" height="12" rx="2" /><rect x="9.5" y="9.5" width="5" height="5" rx="1" /><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" /></>,
+    ram: <><rect x="2" y="7" width="20" height="9" rx="1.5" /><path d="M6 10v3M10 10v3M14 10v3M18 10v3M5 16v2M9 16v2M15 16v2M19 16v2" /></>,
+    monitor: <><rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>,
+};
+const SPEC_ROWS: { key: keyof typeof SPEC_ICONS; label: string }[] = [
+    { key: 'gpu', label: 'Видеокарта' }, { key: 'cpu', label: 'Процессор' }, { key: 'ram', label: 'Память' }, { key: 'monitor', label: 'Монитор' },
+];
+
+const SpecIcon: React.FC<{ k: keyof typeof SPEC_ICONS; size?: number }> = ({ k, size = 16 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}>
+        {SPEC_ICONS[k]}
+    </svg>
+);
+
+/** Железо зоны: видеокарта, процессор, память, монитор — строками с иконками (23.11.2026, иконки — 21.12.2026). */
+const ZoneSpecs: React.FC<{ specs?: PageZoneSpecs | null; big?: boolean }> = ({ specs, big }) => {
+    const rows = SPEC_ROWS.filter((r) => specs?.[r.key]);
+    if (!rows.length && !specs?.note) return null;
     return (
-        <div className="lf-label" style={{ display: 'flex', flexDirection: 'column', gap: 2, overflowWrap: 'anywhere' }}>
-            {line && <span>{line}</span>}
-            {specs?.note && <span>{specs.note}</span>}
+        <div className={big ? undefined : 'lf-label'} style={{ display: 'flex', flexDirection: 'column', gap: big ? 10 : 5, overflowWrap: 'anywhere' }}>
+            {rows.map((r) => (
+                <div key={r.key} style={{ display: 'flex', alignItems: 'center', gap: big ? 12 : 8, minWidth: 0 }}>
+                    {big ? (
+                        <span className="lf-spec-ic"><SpecIcon k={r.key} size={20} /></span>
+                    ) : <SpecIcon k={r.key} size={15} />}
+                    {big ? (
+                        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                            <span className="lf-label">{r.label}</span>
+                            <span style={{ fontSize: 15, fontWeight: 600 }}>{specs?.[r.key]}</span>
+                        </span>
+                    ) : <span style={{ minWidth: 0 }}>{specs?.[r.key]}</span>}
+                </div>
+            ))}
+            {specs?.note && <span className={big ? 'lf-label' : undefined}>{specs.note}</span>}
         </div>
     );
 };
 
-export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free']>; hall?: PageHall | null; compact?: boolean; showSpecs?: boolean }> = ({ free, hall, compact, showSpecs }) => {
+/** Карточка выбранного места под схемой: номер, статус, зона и её железо. */
+const SeatCard: React.FC<{ seat: HallSeat; zone?: { name: string; free: number; total: number } | null; specs?: PageZoneSpecs | null; onClose: () => void }> = ({ seat, zone, specs, onClose }) => {
+    const st = seat.s === 'free' ? { t: 'Свободно', c: 'is-free' } : seat.s === 'busy' ? { t: 'Занято', c: '' } : { t: 'Нет данных', c: 'is-unknown' };
+    const kind = seat.kind === 'console' ? 'Консоль' : seat.kind === 'sim' ? 'Симулятор' : 'Место';
+    return (
+        <div className="lf-seat-card" role="region" aria-live="polite" aria-label={`${kind} ${seat.label || seat.n}`}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 20, fontWeight: 700 }}>{kind} {seat.label || seat.n}</span>
+                        <span className={`lf-seat-st ${st.c}`}>{st.t}</span>
+                    </div>
+                    {zone && (
+                        <div className="lf-label" style={{ marginTop: 4 }}>
+                            Зона {zone.name} · {zone.free > 0 ? `свободно ${zone.free} из ${zone.total}` : 'всё занято'}
+                        </div>
+                    )}
+                </div>
+                <button type="button" className="lf-seat-x" aria-label="Закрыть" onClick={onClose}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+            </div>
+            {specs && (specs.gpu || specs.cpu || specs.ram || specs.monitor || specs.note) && (
+                <div style={{ marginTop: 14 }}><ZoneSpecs specs={specs} big /></div>
+            )}
+        </div>
+    );
+};
+
+export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free']>; hall?: PageHall | null; compact?: boolean; showSpecs?: boolean; onEvent?: Track }> = ({ free, hall, compact, showSpecs, onEvent }) => {
+    const [seat, setSeat] = useState<HallSeat | null>(null);
+    const seatZone = seat && hall ? hall.zones.find((z) => z.zone === seat.z) ?? null : null;
+    const seatSpecs = showSpecs && seatZone ? free.zones.find((z) => z.name.trim().toLowerCase() === seatZone.name.trim().toLowerCase())?.specs ?? null : null;
+    const pickSeat = (q: HallSeat) => {
+        setSeat((cur) => (cur?.n === q.n ? null : q));
+        onEvent?.('page_seat_open');
+    };
     const fresh = freshnessLabel(free.updatedAt);
     const sumFree = free.zones.reduce((acc, z) => acc + Math.max(0, z.available), 0);
     const sumTotal = free.zones.reduce((acc, z) => acc + Math.max(0, z.total), 0);
@@ -68,7 +134,8 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
             {fresh && <div className="lf-label" style={{ marginTop: 2 }}>{fresh}</div>}
             {hall ? (
                 <div style={{ marginTop: 16 }}>
-                    <WhenNear minHeight={Math.round(Math.min(360, 40 + hall.plan.h * 22))}><HallScheme hall={hall} /></WhenNear>
+                    <WhenNear minHeight={Math.round(Math.min(360, 40 + hall.plan.h * 22))}><HallScheme hall={hall} selected={seat?.n ?? null} onSeat={pickSeat} /></WhenNear>
+                    {seat && <SeatCard key={seat.n} seat={seat} zone={seatZone} specs={seatSpecs} onClose={() => setSeat(null)} />}
                 </div>
             ) : (
                 <div className="lf-label" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>

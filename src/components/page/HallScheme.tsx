@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { HallPlan, HallPoint, PageHall } from '../../utils/page';
+import type { HallPlan, HallPoint, HallSeat, PageHall } from '../../utils/page';
 
 // Схема зала в «Свободно сейчас» (07.12.2026, «Сектор»): план клуба «План клуба 2.0» (метры) плоско, в SVG, местами цвета статуса.
 // Цвета — только токены «Плитки» (--brand-seat-*): зелёный = свободно (как во всех темах страницы), занято — приглушённое,
@@ -91,7 +91,8 @@ function zonePills(hall: PageHall, desks: { x: number; y: number; z: number | nu
     return placed;
 }
 
-const HallScheme: React.FC<{ hall: PageHall }> = ({ hall }) => {
+/** 21.12.2026 («Сектор»: «хочется понажимать»): место — кнопка. Выбранное обведено, места его зоны ярче, остальные приглушены. */
+const HallScheme: React.FC<{ hall: PageHall; selected?: string | null; onSeat?: (seat: HallSeat) => void }> = ({ hall, selected, onSeat }) => {
     const { plan } = hall;
     const wrapRef = useRef<HTMLDivElement>(null);
     const [scrolls, setScrolls] = useState(false);
@@ -149,6 +150,7 @@ const HallScheme: React.FC<{ hall: PageHall }> = ({ hall }) => {
         return () => ro.disconnect();
     }, [model.W]);
 
+    const selZone = selected ? plan.seats.find((q) => q.n === selected)?.z : undefined;
     const free = plan.seats.filter((s) => s.s === 'free').length;
     const hasUnknown = plan.seats.some((s) => s.s === 'unknown');
     const { x0, y0, W, H } = model;
@@ -200,8 +202,17 @@ const HallScheme: React.FC<{ hall: PageHall }> = ({ hall }) => {
                         const text = d.label || d.n;
                         const fs = text.length > 3 ? 0.3 : text.length > 2 ? 0.36 : 0.44;
                         const isFree = d.s === 'free', unknown = d.s === 'unknown';
+                        const isSel = selected === d.n;
+                        const dim = selZone !== undefined && d.z !== selZone;
+                        const status = isFree ? 'свободно' : unknown ? 'нет данных' : 'занято';
                         return (
-                            <g key={i}>
+                            <g key={i} className={onSeat ? 'lf-hall-seat' : undefined} opacity={dim ? 0.4 : 1}
+                                role={onSeat ? 'button' : undefined} tabIndex={onSeat ? 0 : undefined} aria-pressed={onSeat ? isSel : undefined}
+                                aria-label={onSeat ? `Место ${text}, ${status}` : undefined}
+                                onClick={onSeat ? () => onSeat(d) : undefined}
+                                onKeyDown={onSeat ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSeat(d); } } : undefined}>
+                                {isSel && <rect x={d.dx - SEAT / 2 - 0.16} y={d.dy - SEAT / 2 - 0.16} width={SEAT + 0.32} height={SEAT + 0.32} rx={0.3}
+                                    fill="none" stroke="var(--lf-ink)" strokeWidth={0.09} />}
                                 <rect x={d.dx - SEAT / 2} y={d.dy - SEAT / 2} width={SEAT} height={SEAT} rx={0.2}
                                     fill={isFree ? 'var(--brand-seat-free)' : unknown ? 'none' : 'var(--brand-seat-busy)'}
                                     stroke={unknown ? 'var(--brand-seat-busy-ink)' : 'none'} strokeWidth={0.07} strokeDasharray={unknown ? '0.18 0.14' : undefined} />
@@ -225,6 +236,7 @@ const HallScheme: React.FC<{ hall: PageHall }> = ({ hall }) => {
                 <span className="lf-hall-leg"><i className="lf-hall-sw" />занято</span>
                 {hasUnknown && <span className="lf-hall-leg"><i className="lf-hall-sw is-unknown" />нет данных</span>}
                 {scrolls && <span style={{ marginLeft: 'auto' }}>схему можно листать →</span>}
+                {onSeat && !selected && <span style={{ flexBasis: '100%' }}>Нажмите на место — покажем, что за ним</span>}
             </figcaption>
         </figure>
     );

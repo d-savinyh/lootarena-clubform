@@ -393,6 +393,28 @@
 .lf-seat.is-free { background: var(--brand-seat-free); }
 
 /* Легенда схемы зала: свободно / занято / нет данных (те же токены, что на схеме). */
+.lf-hall-seat { cursor: pointer; outline: none; transition: opacity var(--brand-dur-fast) var(--brand-ease-out); }
+.lf-hall-seat:hover rect, .lf-hall-seat:focus-visible rect { filter: brightness(1.2); }
+/* Карточка места под схемой (21.12.2026). */
+.lf-seat-card {
+  margin-top: var(--brand-space-3); padding: var(--brand-space-4); border-radius: var(--brand-radius-inner);
+  background: var(--lf-raised); border: 1px solid var(--lf-line);
+  animation: fade-in-up var(--brand-dur-base) var(--brand-ease-out) both;
+}
+.lf-seat-st {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--brand-radius-pill);
+  font-size: 13px; font-weight: 700; background: var(--brand-seat-busy); color: var(--brand-seat-busy-ink);
+}
+.lf-seat-st.is-free { background: var(--brand-seat-free); color: var(--brand-seat-free-ink); }
+.lf-seat-st.is-unknown { background: none; border: 1px dashed var(--brand-seat-busy-ink); }
+.lf-seat-x {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--brand-radius-pill);
+  background: color-mix(in srgb, var(--lf-ink) 8%, transparent); color: var(--lf-muted); cursor: pointer;
+}
+.lf-spec-ic {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--brand-radius-button-s);
+  background: color-mix(in srgb, var(--brand-green) 14%, transparent); color: var(--brand-green-ink);
+}
 .lf-hall-leg { display: inline-flex; align-items: center; gap: 6px; }
 .lf-hall-sw { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--brand-seat-busy); }
 .lf-hall-sw.is-free { background: var(--brand-seat-free); }
