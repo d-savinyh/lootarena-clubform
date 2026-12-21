@@ -22,6 +22,7 @@ import { onAccent as onAccentColor } from '../utils/onAccent';
 import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
+import { setGoalClub } from '../utils/goals';
 import { CONSENT_VERSION } from '../utils/consent';
 import { readConfirmedAge, writeConfirmedAge } from '../utils/ageGate';
 import GiftPoster from '../components/GiftPoster';
@@ -538,6 +539,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
         }
     };
     handleSubmitLatest.current = handleSubmit;
+
+    // Клуб для целей и параметров Метрики: клуб формы, у сетевой — выбранный гостем (до выбора — без клуба).
+    const goalClubName = landing ? (landing.form.isNetwork && landing.form.clubs?.length ? selectedClub?.name : landing.club.name) : null;
+    useEffect(() => { setGoalClub(goalClubName); }, [goalClubName]);
 
     // Связь вернулась, а гость уже нажимал «Забрать» без интернета — отправляем ту заявку сами.
     useEffect(() => {

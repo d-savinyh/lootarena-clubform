@@ -1,7 +1,7 @@
 // API для ClubForm — вызовы к публичному webhook n8n
 import { normalizeAgeGate, type LeadAgeGate } from './ageGate';
 import { rememberMetrikaClientId } from './clickIds';
-import { enableGoals, goalFor, reachGoal } from './goals';
+import { clubGoalParams, enableGoals, goalFor, reachGoal } from './goals';
 export type { LeadAgeGate } from './ageGate';
 import { normalizePage, type LandingPageDesign } from './page';
 
@@ -574,7 +574,7 @@ export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: stri
 export function fireLeadConversion(t?: ClubLanding['form']['tracking'], value?: number): void {
     if (!t || typeof window === 'undefined') return;
     const w = window as any;
-    try { if (t.metrika && w.ym) w.ym(Number(t.metrika), 'reachGoal', 'lead'); } catch { /* noop */ }
+    try { if (t.metrika && w.ym) w.ym(Number(t.metrika), 'reachGoal', 'lead', clubGoalParams()); } catch { /* noop */ }
     try { if ((t.vk_pixel || t.top_mail) && w._tmr) w._tmr.push({ type: 'reachGoal', id: t.vk_pixel || t.top_mail, goal: 'lead', value: value || 0 }); } catch { /* noop */ }
     try { if (t.meta && w.fbq) w.fbq('track', 'Lead', value ? { value, currency: 'RUB' } : {}); } catch { /* noop */ }
     try { if (t.gtag && w.gtag) w.gtag('event', 'generate_lead', value ? { value, currency: 'RUB' } : {}); } catch { /* noop */ }

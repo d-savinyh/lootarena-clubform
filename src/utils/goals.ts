@@ -7,10 +7,37 @@ type Meta = Record<string, unknown>;
 
 let counter: number | null = null;
 let goalForm = '';
+// Клуб визита (21.12.2026, «Сектор»): один счётчик стоит на формах всех клубов сети, а сетевая форма — одна на все
+// клубы. Без клуба в параметрах Метрика сводит заявки и цели всех клубов в одну кучу. Клуб формы, у сетевой —
+// выбранный гостем; до выбора — пусто (клуб не угадываем).
+let goalClub: string | null = null;
+let sentClub: string | null = null;
 const fired = new Set<string>();
 
+const ymFn = () => (window as unknown as { ym?: (...a: unknown[]) => void }).ym;
+
+/** Параметр визита «клуб» — в отчёт Метрики «Параметры визитов»; шлём один раз на каждый новый клуб. */
+function sendClubParam(): void {
+    if (!counter || !goalClub || sentClub === goalClub) return;
+    const ym = ymFn();
+    if (typeof ym !== 'function') return;
+    sentClub = goalClub;
+    try { ym(counter, 'params', { club: goalClub }); } catch { /* параметр не критичен */ }
+}
+
 export function enableGoals(metrika: number, formId: string): void {
-    if (Number.isFinite(metrika) && metrika > 0) { counter = metrika; goalForm = formId; }
+    if (Number.isFinite(metrika) && metrika > 0) { counter = metrika; goalForm = formId; sendClubParam(); }
+}
+
+/** Клуб, к которому относятся цели страницы; null — клуб ещё не выбран (сетевая форма). */
+export function setGoalClub(name: string | null | undefined): void {
+    goalClub = (name || '').trim().slice(0, 80) || null;
+    sendClubParam();
+}
+
+/** Параметры цели «заявка» и прочих целей: клуб, если известен. */
+export function clubGoalParams(): Meta {
+    return goalClub ? { club: goalClub } : {};
 }
 
 const BLOCK_GOALS = new Set(['free', 'prices', 'promos', 'gallery', 'video', 'map', 'social', 'clubs', 'form']);
@@ -42,8 +69,8 @@ export function goalFor(type: string, meta: Meta = {}): GoalHit | null {
 
 export function reachGoal(id: string, once: boolean, params?: Meta): void {
     if (!counter || once && fired.has(id)) return;
-    const ym = (window as unknown as { ym?: (...a: unknown[]) => void }).ym;
+    const ym = ymFn();
     if (typeof ym !== 'function') return;
     if (once) fired.add(id);
-    try { ym(counter, 'reachGoal', id, { form: goalForm, ...params }); } catch { /* цель не критична */ }
+    try { ym(counter, 'reachGoal', id, { form: goalForm, ...clubGoalParams(), ...params }); } catch { /* цель не критична */ }
 }
