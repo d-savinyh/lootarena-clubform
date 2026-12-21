@@ -526,13 +526,11 @@ const addScript = (src: string) => { const s = document.createElement('script');
 
 let metrikaInjected = false;
 /**
- * Обычная Метрика — сразу, без согласия (решение владельца 21.12.2026, возврат к решению 26.10: «Метрика до
- * согласия — оставляем»; замер плашки 04.12 дал ~11% «Принять», и счётчик клуба видел десятую часть визитов).
- * Без согласия — только визиты, источники, цели: без вебвизора и без ClientID (связка «ClientID ↔ телефон ↔ визит»
- * — только после «Принять», см. injectPixels). Вебвизор, включённый согласием в этом визите, — со следующего
- * открытия: повторный init Метрика не принимает. На превью мастера ЕРП не грузим — там смотрит клуб, а не гость.
+ * Загрузка счётчика Метрики — вызывается только из injectPixels, то есть после «Принять» (v0.24.0, 21.12.2026:
+ * v0.23.0 грузил Метрику без согласия, вернули после разбора практики РКН — штрафуют именно за это).
+ * Вебвизор — только если гость, соглашаясь, видел про запись визита. На превью мастера ЕРП не грузим.
  */
-export function injectMetrika(t0?: ClubLanding['form']['tracking'], formId?: string, withWebvisor = false): void {
+function injectMetrika(t0?: ClubLanding['form']['tracking'], formId?: string, withWebvisor = false): void {
     if (!t0 || metrikaInjected || IS_PREVIEW_PAGE || DEV_OFFLINE || typeof document === 'undefined') return;
     const metrika = okId(t0.metrika, /^\d{4,12}$/);
     if (!metrika) return;
@@ -547,8 +545,7 @@ export function injectMetrika(t0?: ClubLanding['form']['tracking'], formId?: str
 }
 
 let pixelsInjected = false;
-// Вызывать только после согласия гостя (плашка cookie): рекламные пиксели, ClientID Метрики и вебвизор — только
-// после «Принять». Сама Метрика к этому моменту обычно уже загружена (injectMetrika). formId — для целей Метрики.
+// Вызывать только после согласия гостя (плашка cookie): без «Принять» не грузятся ни Метрика, ни пиксели. formId — для целей Метрики.
 export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: string, allowWebvisor = true): void {
     if (!t0 || pixelsInjected || DEV_OFFLINE || typeof document === 'undefined') return;
     pixelsInjected = true;
@@ -558,7 +555,7 @@ export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: stri
         meta: okId(t0.meta, /^\d{8,20}$/), gtag: okId(t0.gtag, /^[A-Za-z0-9-]{4,30}$/),
     };
     const w = window as any;
-    // Яндекс.Метрика: уже загружена без согласия — второй раз не грузим (вебвизор включится со следующего визита)
+    // Яндекс.Метрика
     if (t.metrika) {
         injectMetrika(t0, formId, allowWebvisor);
         // ClientID — только с согласием: по нему визит склеивается с телефоном для офлайн-конверсий.

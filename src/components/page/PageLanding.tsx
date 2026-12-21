@@ -169,6 +169,20 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     const [formOnScreen, setFormOnScreen] = useState(false);
     const [activeSec, setActiveSec] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
+    // Компьютер, «форма внизу»: правая колонка с формой липкая. Выше экрана — липнет низом (top уходит в минус),
+    // чтобы низ формы с кнопкой не прятался за краем окна.
+    const railRef = useRef<HTMLDivElement>(null);
+    const [railTop, setRailTop] = useState(barH + 16);
+    useEffect(() => {
+        const el = railRef.current;
+        if (!isDesktop || !formAtBottom || !el) return;
+        const calc = () => setRailTop(Math.min(barH + 16, window.innerHeight - el.offsetHeight - 16));
+        calc();
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(calc) : null;
+        ro?.observe(el);
+        window.addEventListener('resize', calc);
+        return () => { ro?.disconnect(); window.removeEventListener('resize', calc); };
+    }, [isDesktop, formAtBottom, barH]);
     const toggleRef = useRef<HTMLButtonElement>(null);
     const seenRef = useRef(new Set<string>());
     const evRef = useRef(onEvent);
@@ -400,8 +414,8 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
     ) : null;
 
     // ── Компьютер: слева — шапка, оффер и выбор филиала; справа сразу подарок и номер телефона
-    // (заявка — на первом экране), ниже — блоки страницы. Без липких колонок: высота оффера у клубов
-    // разная, и липкая колонка выше экрана прятала бы свой низ. ──
+    // (заявка — на первом экране), ниже — блоки страницы. Левая колонка не липкая: высота оффера у клубов
+    // разная, и липкая колонка выше экрана прятала бы свой низ. Липкая — только правая при «форме внизу». ──
     if (isDesktop) {
         return (
             <div ref={rootRef} className={pageClass} data-theme={theme} style={style}>
@@ -418,11 +432,17 @@ const PageLanding: React.FC<Props> = ({ page, club, accent, coverUrl, isDesktop,
                         {clubPicker}
                         {actionsRow}
                         {formAtBottom && blocks.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>{blocks}</div>}
+                        {formAtBottom && footer}
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {/* «Форма внизу»: блоки уходят в левую колонку, справа остаётся одна форма — она едет вместе с
+                        прокруткой, иначе ниже первого экрана справа пустой столбец («Сектор» 21.12.2026). Форма выше
+                        экрана липнет низом (railTop); подвал — в левой колонке. */}
+                    <div ref={railRef} style={formAtBottom
+                        ? { display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: railTop }
+                        : { display: 'flex', flexDirection: 'column', gap: 16 }}>
                         {formSection}
                         {!formAtBottom && blocks}
-                        {footer}
+                        {!formAtBottom && footer}
                     </div>
                 </div>
             </div>

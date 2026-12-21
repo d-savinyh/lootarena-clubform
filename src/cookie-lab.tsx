@@ -30,8 +30,8 @@ function Lab() {
                 <button type="button" onClick={again} style={{ height: 40, padding: '0 16px', borderRadius: 12, border: 0, fontWeight: 700, cursor: 'pointer' }}>Показать плашку снова</button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 48, flexWrap: 'wrap' }}>
-                <Frame title="Как сейчас" note="Две равные кнопки — гости плашку не замечают" look="compact" tick={tick} />
-                <Frame title="Как предлагаю" note="«Принять» — главная кнопка, «Отказаться» — ссылкой под ней" look="prominent" tick={tick} />
+                <Frame title="Как сейчас" note="v0.23.0 на проде: две равные кнопки — плашку не замечают" look="compact" tick={tick} />
+                <Frame title="Как предлагаю" note="Заметная плашка, «Принять» — главная кнопка, текст дружелюбнее" look="prominent" tick={tick} />
             </div>
         </div>
     );

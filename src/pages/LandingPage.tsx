@@ -19,7 +19,7 @@ import CookieBanner from '../components/CookieBanner';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import type { LandingPageDesign } from '../utils/page';
 import { onAccent as onAccentColor } from '../utils/onAccent';
-import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, injectMetrika, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
+import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
 import { setGoalClub } from '../utils/goals';
@@ -225,9 +225,10 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             // Пиксели рекламных систем (по ID) + поведенческое событие просмотра
             // Рекламные пиксели — только с согласия: «Принять» сохранено раньше или нажато на плашке ниже.
             // Скрипты счётчиков (Метрика, VK, gtag) — в простое, после первого показа: они не делят канал с фото оффера.
-            // Обычная Метрика — всегда (решение 21.12.2026); вебвизор, ClientID и пиксели — только после «Принять».
+            // Метрика и пиксели — только после «Принять» (решение владельца 21.12.2026 вечером, после разбора практики РКН:
+            // за Метрику до согласия уже штрафуют). Наша статистика (trackView/trackEvent) — сразу: без сторонних
+            // счётчиков и без постоянного идентификатора гостя (номер сессии живёт до закрытия вкладки).
             if (readCookieChoice() === 'accept') runWhenIdle(() => injectPixels(data.form.tracking, data.form.id, readCookieWebvisorSeen()));
-            else runWhenIdle(() => injectMetrika(data.form.tracking, data.form.id));
             trackEvent(data.form.id, 'page_view', {}, { variant: v, utm: viewUtm });
             // Заголовок вкладки ставит эффект ниже: до ответа о возрасте в нём нет текста акции.
         };
@@ -645,12 +646,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     const track = (type: string, meta: Record<string, any> = {}) => trackEvent(landing.form.id, type, meta, { variant, utm });
 
     // Плашка cookie (ТЗ «Сектора» п.7): все формы, первый визит и спустя 180 дней. Страницу не блокирует.
-    const cookieBanner = !ageLocked && !showSuccess && !IS_PREVIEW && cookieChoice === null ? (
+    // Плашку показываем, только если на форме есть что включать (Метрика или пиксели): без них «Принять» ничего не меняет.
+    const tr = landing.form.tracking;
+    const hasTrackers = !!(tr?.metrika || tr?.vk_pixel || tr?.top_mail || tr?.meta || tr?.gtag);
+    const cookieBanner = hasTrackers && !ageLocked && !showSuccess && !IS_PREVIEW && cookieChoice === null ? (
         <CookieBanner
             metrika={!!landing.form.tracking?.metrika}
             trackers={[(landing.form.tracking?.vk_pixel || landing.form.tracking?.top_mail) && 'VK Пиксель', landing.form.tracking?.meta && 'Meta', landing.form.tracking?.gtag && 'Google'].filter(Boolean) as string[]}
             webvisor={landing.form.tracking?.webvisor === true}
-            look={import.meta.env.DEV && params.get('cookie_look') === 'prominent' ? 'prominent' : 'compact'}
+            look={import.meta.env.DEV && params.get('cookie_look') === 'compact' ? 'compact' : 'prominent'}
             onShown={() => track('cookie_shown')}
             onAccept={() => {
                 writeCookieChoice('accept', landing.form.tracking?.webvisor === true);
