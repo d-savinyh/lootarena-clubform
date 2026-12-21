@@ -590,6 +590,20 @@ export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: stri
     }
 }
 
+/**
+ * Счётчики по согласию на обработку данных (21.12.2026): гость отметил галочку «Даю согласие…», а «Отказаться» на
+ * плашке cookie не нажимал. Текст согласия называет эту цель («оценить, какая реклама приводит гостей» — ООО «ЯНДЕКС»
+ * и ООО «ВК»), поэтому включаем только российские счётчики, которые там названы: Метрику без вебвизора и пиксель VK /
+ * top.mail.ru. Meta и Google — только по «Принять». Метрика, включённая до отправки, записывает визит с меткой
+ * перехода из адреса страницы (yclid / UTM) и успевает отдать ClientID в заявку: иначе «пришёл и оплатил» Яндекс не
+ * привяжет — без записанного визита он отвечает «визит не найден». Пиксели грузятся один раз за визит: после этого
+ * «Принять» вебвизор включит со следующего открытия, Meta/Google — тоже.
+ */
+export function injectWithLeadConsent(t0?: ClubLanding['form']['tracking'], formId?: string): void {
+    if (!t0) return;
+    injectPixels({ metrika: t0.metrika, vk_pixel: t0.vk_pixel, top_mail: t0.top_mail }, formId, false);
+}
+
 // Конверсия «лид» во все подключённые пиксели — на успешном сабмите. value = стоимость подарка (опц.).
 export function fireLeadConversion(t?: ClubLanding['form']['tracking'], value?: number): void {
     if (!t || typeof window === 'undefined') return;

@@ -19,7 +19,7 @@ import CookieBanner from '../components/CookieBanner';
 import { readCookieChoice, readCookieWebvisorSeen, writeCookieChoice, resetCookieChoice, type CookieChoice } from '../utils/cookieConsent';
 import type { LandingPageDesign } from '../utils/page';
 import { onAccent as onAccentColor } from '../utils/onAccent';
-import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
+import { getLandingData, loadLandingResilient, submitLead, trackView, trackEvent, injectPixels, injectWithLeadConsent, fireLeadConversion, type ClubLanding, type GiftReason, type GiftStatus, type SubmitResult, type LandingClub, type LinkUtm, type LandingFailure } from '../utils/api';
 import { solveCaptcha } from '../utils/captcha';
 import { readClickIds, metrikaClientId } from '../utils/clickIds';
 import { setGoalClub } from '../utils/goals';
@@ -645,7 +645,14 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
 
     const brandColor = landing.form.brandColor || '#30D158';
     const clean = (v?: string) => v && v !== 'none' ? v : undefined;
-    const track = (type: string, meta: Record<string, any> = {}) => trackEvent(landing.form.id, type, meta, { variant, utm });
+    const track = (type: string, meta: Record<string, any> = {}) => {
+        trackEvent(landing.form.id, type, meta, { variant, utm });
+        // Галочка согласия на обработку данных: если гость не отказался от cookie — включаем Метрику (без вебвизора)
+        // и пиксель VK, названные в тексте согласия (см. injectWithLeadConsent). Цель «заявка» после отправки тогда доходит.
+        if (type === 'consent_check' && meta.on === true && readCookieChoice() !== 'decline' && !IS_PREVIEW) {
+            injectWithLeadConsent(landing.form.tracking, landing.form.id);
+        }
+    };
 
     // Плашка cookie (ТЗ «Сектора» п.7): все формы, первый визит и спустя 180 дней. Страницу не блокирует.
     // Плашку показываем, только если на форме есть что включать (Метрика или пиксели): без них «Принять» ничего не меняет.
