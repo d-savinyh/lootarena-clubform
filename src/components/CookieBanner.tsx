@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { PRIVACY_URL } from '../utils/consent';
 
-// Плашка cookie (ТЗ «Сектора» 04.12.2026, п.7): компактная, снизу, страницу не блокирует. Две кнопки одного размера —
-// выбор честный: «Принять» подключает счётчики, «Отказаться» и молчание — нет. Показ, принятие и отказ уходят
+// Плашка cookie (ТЗ «Сектора» 04.12.2026, п.7): компактная, снизу, страницу не блокирует. Две кнопки одного размера.
+// С 21.12.2026 обычная Метрика (статистика посещений) работает всегда — текст говорит об этом прямо; «Принять»
+// добавляет запись визита, связь визита с заявкой для рекламы и рекламные пиксели. Показ, принятие и отказ уходят
 // в нашу статистику (cookie_shown / cookie_accept / cookie_decline) — по ним владелец узнает доли выбора.
 interface Props {
-    /** Счётчики формы, которые включит «Принять». */
+    /** На форме стоит Яндекс Метрика (статистика посещений работает без согласия). */
+    metrika: boolean;
+    /** Рекламные пиксели формы, которые включит «Принять». */
     trackers: string[];
     webvisor: boolean;
     onShown: () => void;
@@ -15,7 +18,18 @@ interface Props {
 
 let shownOnce = false;
 
-const CookieBanner: React.FC<Props> = ({ trackers, webvisor, onShown, onAccept, onDecline }) => {
+/** Что включает «Принять» — перечисляем только то, что на форме реально есть. */
+function bannerText(metrika: boolean, trackers: string[], webvisor: boolean): string {
+    const extras = [
+        metrika && webvisor && 'запись визита (номер телефона в ней скрыт)',
+        metrika && 'связь визита с заявкой для рекламы',
+        trackers.length && `рекламные счётчики (${trackers.join(', ')})`,
+    ].filter(Boolean) as string[];
+    const base = metrika ? 'Мы используем cookie и Яндекс Метрику для статистики посещений.' : 'Мы используем cookie, чтобы понимать, как работает страница.';
+    return extras.length ? `${base} С вашего согласия — ещё ${extras.join(', ')}.` : base;
+}
+
+const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, onAccept, onDecline }) => {
     // Пока гость вводит номер, плашка не закрывает поле (клавиатура и так съедает пол-экрана).
     const [typing, setTyping] = useState(false);
     useEffect(() => {
@@ -38,8 +52,7 @@ const CookieBanner: React.FC<Props> = ({ trackers, webvisor, onShown, onAccept, 
     return (
         <div className="lf-cookie surface-always-dark" role="region" aria-label="Cookie" style={typing ? { display: 'none' } : undefined}>
             <span>
-                {trackers.length ? `Мы используем cookie и ${trackers.join(', ')}, чтобы понимать, как работает страница.` : 'Мы используем cookie, чтобы понимать, как работает страница.'}
-                {webvisor ? ' Визит записывается, номер телефона в записи скрыт.' : ''}{' '}
+                {bannerText(metrika, trackers, webvisor)}{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Подробнее</a>
             </span>
             <div className="lf-cookie-btns">
