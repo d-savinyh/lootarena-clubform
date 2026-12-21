@@ -14,6 +14,8 @@ interface Props {
     onShown: () => void;
     onAccept: () => void;
     onDecline: () => void;
+    /** Вид: compact — две равные кнопки (с 04.12); prominent — «Принять» главной кнопкой, «Отказаться» ссылкой (стенд 21.12). */
+    look?: 'compact' | 'prominent';
 }
 
 let shownOnce = false;
@@ -29,7 +31,7 @@ function bannerText(metrika: boolean, trackers: string[], webvisor: boolean): st
     return extras.length ? `${base} С вашего согласия — ещё ${extras.join(', ')}.` : base;
 }
 
-const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, onAccept, onDecline }) => {
+const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, onAccept, onDecline, look = 'compact' }) => {
     // Пока гость вводит номер, плашка не закрывает поле (клавиатура и так съедает пол-экрана).
     const [typing, setTyping] = useState(false);
     useEffect(() => {
@@ -50,15 +52,22 @@ const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, o
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return (
-        <div className="lf-cookie surface-always-dark" role="region" aria-label="Cookie" style={typing ? { display: 'none' } : undefined}>
+        <div className={`lf-cookie surface-always-dark${look === 'prominent' ? ' lf-cookie--prominent' : ''}`} role="region" aria-label="Cookie" style={typing ? { display: 'none' } : undefined}>
             <span>
                 {bannerText(metrika, trackers, webvisor)}{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Подробнее</a>
             </span>
-            <div className="lf-cookie-btns">
-                <button type="button" onClick={onAccept}>Принять</button>
-                <button type="button" onClick={onDecline}>Отказаться</button>
-            </div>
+            {look === 'prominent' ? (
+                <div className="lf-cookie-stack">
+                    <button type="button" className="lf-cookie-accept btn-apple" onClick={onAccept}>Принять</button>
+                    <button type="button" className="lf-cookie-decline" onClick={onDecline}>Отказаться</button>
+                </div>
+            ) : (
+                <div className="lf-cookie-btns">
+                    <button type="button" onClick={onAccept}>Принять</button>
+                    <button type="button" onClick={onDecline}>Отказаться</button>
+                </div>
+            )}
         </div>
     );
 };

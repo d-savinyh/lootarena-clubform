@@ -465,6 +465,18 @@
   flex: 1 1 0; height: 44px; border-radius: var(--brand-radius-button-m); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
   border: 1px solid var(--brand-line); background: var(--brand-surface-raised); color: var(--brand-ink);
 }
+/* Заметная плашка (стенд 21.12.2026): гости не отказывались, а не замечали плашку — 0 «Отказаться» на 64 показа.
+   «Принять» — главная кнопка во всю ширину, «Отказаться» — ссылкой под ней; выбор остаётся честным. */
+.lf-cookie--prominent { padding: var(--brand-space-5); gap: var(--brand-space-4); font-size: 15px; border-radius: var(--brand-radius-card); box-shadow: var(--brand-shadow-float); }
+.lf-cookie-stack { display: flex; flex-direction: column; align-items: stretch; gap: var(--brand-space-1); }
+.lf-cookie-accept {
+  height: 52px; border: 0; border-radius: var(--brand-radius-button-m); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  background: var(--brand-green); color: var(--brand-on-green);
+}
+.lf-cookie-decline {
+  height: 40px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  color: var(--brand-ink-muted); text-decoration: underline; text-underline-offset: 3px;
+}
 /* Значок подарка справа от «Связаться»: квадрат во всю высоту кнопки; раз в 7 с — короткое покачивание (первые ~9 % цикла). */
 .lf-gift-btn { flex: 0 0 auto; width: 48px; padding: 0; color: var(--lf-accent); animation: lf-gift-nudge 7s ease-in-out 3s infinite; transform-origin: 50% 80%; }
 .lf-topbar .lf-gift-btn { width: 40px; }

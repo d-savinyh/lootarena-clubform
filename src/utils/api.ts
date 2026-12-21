@@ -533,7 +533,7 @@ let metrikaInjected = false;
  * открытия: повторный init Метрика не принимает. На превью мастера ЕРП не грузим — там смотрит клуб, а не гость.
  */
 export function injectMetrika(t0?: ClubLanding['form']['tracking'], formId?: string, withWebvisor = false): void {
-    if (!t0 || metrikaInjected || IS_PREVIEW_PAGE || typeof document === 'undefined') return;
+    if (!t0 || metrikaInjected || IS_PREVIEW_PAGE || DEV_OFFLINE || typeof document === 'undefined') return;
     const metrika = okId(t0.metrika, /^\d{4,12}$/);
     if (!metrika) return;
     metrikaInjected = true;
@@ -550,7 +550,7 @@ let pixelsInjected = false;
 // Вызывать только после согласия гостя (плашка cookie): рекламные пиксели, ClientID Метрики и вебвизор — только
 // после «Принять». Сама Метрика к этому моменту обычно уже загружена (injectMetrika). formId — для целей Метрики.
 export function injectPixels(t0?: ClubLanding['form']['tracking'], formId?: string, allowWebvisor = true): void {
-    if (!t0 || pixelsInjected || typeof document === 'undefined') return;
+    if (!t0 || pixelsInjected || DEV_OFFLINE || typeof document === 'undefined') return;
     pixelsInjected = true;
     const t = {
         ...t0,

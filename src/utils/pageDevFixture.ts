@@ -107,7 +107,8 @@ export const devOfflineAnswer = (action: string): unknown => {
                 variant: 'A',
                 coverImage: null,
                 ctaText: null,
-                tracking: null,
+                // `?dev_track=1` — на форме Метрика с вебвизором и VK Пиксель (текст плашки cookie); счётчики не грузятся.
+                tracking: new URLSearchParams(window.location.search).get('dev_track') === '1' ? { metrika: '12345678', webvisor: true, vk_pixel: 'VK-RTRG-000000-LAB' } : null,
                 // `?dev_net=1` — сетевая форма (экран выбора клуба, «Сменить клуб»), клубы «Сектора» 07.12.2026.
                 isNetwork: new URLSearchParams(window.location.search).get('dev_net') === '1',
                 clubs: new URLSearchParams(window.location.search).get('dev_net') === '1' ? [

@@ -650,6 +650,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
             metrika={!!landing.form.tracking?.metrika}
             trackers={[(landing.form.tracking?.vk_pixel || landing.form.tracking?.top_mail) && 'VK Пиксель', landing.form.tracking?.meta && 'Meta', landing.form.tracking?.gtag && 'Google'].filter(Boolean) as string[]}
             webvisor={landing.form.tracking?.webvisor === true}
+            look={import.meta.env.DEV && params.get('cookie_look') === 'prominent' ? 'prominent' : 'compact'}
             onShown={() => track('cookie_shown')}
             onAccept={() => {
                 writeCookieChoice('accept', landing.form.tracking?.webvisor === true);
