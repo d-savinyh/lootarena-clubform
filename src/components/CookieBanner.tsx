@@ -3,7 +3,7 @@ import { PRIVACY_URL } from '../utils/consent';
 
 // Плашка cookie (ТЗ «Сектора» 04.12.2026, п.7): компактная, снизу, страницу не блокирует. Две кнопки одного размера.
 // С 21.12.2026 (v0.24.0) — заметный вид: «Принять» главной кнопкой, «Отказаться» — тихой кнопкой под ней, текст
-// дружелюбный, но называет всё, что включится (согласие должно быть информированным). Без «Принять» сторонние
+// дружелюбный и короткий; что именно включится (Метрика, запись визита, пиксели) — в политике по «Подробнее». Без «Принять» сторонние
 // счётчики не грузятся. Показ, принятие и отказ уходят
 // в нашу статистику (cookie_shown / cookie_accept / cookie_decline) — по ним владелец узнает доли выбора.
 interface Props {
@@ -20,18 +20,6 @@ interface Props {
 }
 
 let shownOnce = false;
-
-/** Заметный вид: что включит «Принять» — только то, что на форме реально есть. */
-function prominentList(metrika: boolean, trackers: string[], webvisor: boolean): string {
-    const items = [
-        metrika && 'Яндекс Метрику',
-        metrika && webvisor && 'запись визита (номер телефона в ней скрыт)',
-        ...trackers,
-    ].filter(Boolean) as string[];
-    if (!items.length) return '';
-    const list = items.length > 1 ? `${items.slice(0, -1).join(', ')} и ${items[items.length - 1]}` : items[0];
-    return ` С вашего согласия подключим ${list}.`;
-}
 
 /** Компактный вид (до 21.12.2026) — что включает «Принять». */
 function bannerText(metrika: boolean, trackers: string[], webvisor: boolean): string {
@@ -68,10 +56,9 @@ const CookieBanner: React.FC<Props> = ({ metrika, trackers, webvisor, onShown, o
         <div className={`lf-cookie surface-always-dark${look === 'prominent' ? ' lf-cookie--prominent' : ''}`} role="region" aria-label="Cookie" style={typing ? { display: 'none' } : undefined}>
             {look === 'prominent' ? (
                 <div className="lf-cookie-body">
-                    <div className="lf-cookie-title">Разрешите cookie?</div>
+                    <div className="lf-cookie-title">Мы используем cookie</div>
                     <span>
-                        Так клуб поймёт, что интересно гостям, и сможет показывать вам подходящие акции.
-                        {prominentList(metrika, trackers, webvisor)}{' '}
+                        Чтобы страница работала удобнее, а клуб мог предлагать вам подходящие акции.{' '}
                         <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Подробнее</a>
                     </span>
                 </div>

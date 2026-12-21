@@ -6,7 +6,8 @@
 
 import type { LandingOperator } from './api';
 
-export const CONSENT_VERSION = 'lead-2026-10-26';
+// lead-2026-12-21: согласие ставится пустой галочкой (не «нажимая кнопку»), рекламные сообщения — отдельной галочкой.
+export const CONSENT_VERSION = 'lead-2026-12-21';
 export const PRIVACY_URL = 'https://lootarena.ru/legal/privacy';
 
 export interface ConsentSection {

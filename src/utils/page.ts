@@ -357,6 +357,54 @@ export function summarizePrices(prices: PagePrice[]): ZonePriceSummary[] {
     return [...byZone.values()];
 }
 
+const WEEK = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+/** «Пн, Вт, Ср, Чт, Пт» → «Пн–Пт»; все семь — «Ежедневно»; пара подряд — через запятую. */
+export function compressDays(days: string[]): string {
+    const idx = [...new Set(days.map((d) => WEEK.indexOf(d)).filter((i) => i >= 0))].sort((a, b) => a - b);
+    if (idx.length === 7) return 'Ежедневно';
+    if (!idx.length) return days.join(', ');
+    const parts: string[] = [];
+    for (let i = 0; i < idx.length;) {
+        let j = i;
+        while (j + 1 < idx.length && idx[j + 1] === idx[j] + 1) j++;
+        if (j - i >= 2) parts.push(`${WEEK[idx[i]]}–${WEEK[idx[j]]}`);
+        else for (let k = i; k <= j; k++) parts.push(WEEK[idx[k]]);
+        i = j + 1;
+    }
+    return parts.join(', ');
+}
+
+export interface CompactPrice { title: string; minutes: number | null; price: number; currency?: string | null; days: string; time: string; order: number }
+
+/**
+ * Строки цен одной зоны без повторов (21.12.2026, «Сектор»: «Все тарифы» — полотно из 80 строк). Касса отдаёт
+ * отдельную строку на каждую группу дней («Пн, Вт, Ср, Чт · с 03:00 до 14:59», «Пт · с 03:00 до 14:59») —
+ * одинаковые тариф, цену и время склеиваем, дни сжимаем («Пн–Пт · 03:00–14:59»).
+ */
+export function compactPrices(items: PagePrice[]): CompactPrice[] {
+    const groups = new Map<string, { p: PagePrice; days: string[]; time: string; first: number }>();
+    items.forEach((p, i) => {
+        const [dayPart, timePart] = (p.schedule || '').includes(' · ') ? (p.schedule as string).split(' · ') : ['', p.schedule || ''];
+        const m = /с\s*(\d{1,2}:\d{2})\s*до\s*(\d{1,2}:\d{2})/.exec(timePart);
+        const time = m ? `${m[1]}–${m[2]}` : timePart.trim();
+        const key = `${p.title}|${p.minutes || 0}|${p.price}|${time}`;
+        const g = groups.get(key);
+        const days = dayPart ? dayPart.split(',').map((d) => d.trim()).filter(Boolean) : [];
+        if (g) g.days.push(...days); else groups.set(key, { p, days, time, first: i });
+    });
+    return [...groups.values()].map(({ p, days, time, first }) => {
+        const dayIdx = days.length ? Math.min(...days.map((d) => { const k = WEEK.indexOf(d); return k < 0 ? 9 : k; })) : 0;
+        const t = /^(\d{1,2}):(\d{2})/.exec(time);
+        return {
+            title: p.title, minutes: p.minutes && p.minutes > 0 ? p.minutes : null, price: p.price, currency: p.currency,
+            days: days.length ? compressDays(days) : '', time,
+            // Сначала будни, потом выходные; внутри — по времени начала.
+            order: dayIdx * 10000 + (t ? Number(t[1]) * 60 + Number(t[2]) : first),
+        };
+    }).sort((a, b) => a.order - b.order);
+}
+
 /** «обновлено 3 мин назад» — без даты: данные «свободно» живут минутами. */
 export function freshnessLabel(iso: string | null): string | null {
     if (!iso) return null;

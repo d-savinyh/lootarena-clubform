@@ -1,7 +1,9 @@
 import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { lazyRetry } from '../../utils/recovery';
 import type { LandingPageDesign, PageClub, PageHall, PageTheme } from '../../utils/page';
-import { formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
+import { compactPrices, formatMinutes, formatMoney, freshnessLabel, specsLine, summarizePrices } from '../../utils/page';
+import type { CompactPrice } from '../../utils/page';
 import type { SocialKind, SocialLink } from '../../utils/socialLinks';
 
 type Track = (type: string, meta?: Record<string, unknown>) => void;
@@ -111,12 +113,43 @@ export const FreeNowBlock: React.FC<{ free: NonNullable<LandingPageDesign['free'
 
 // ─── Цены ─────────────────────────────────────────────────────────────────────
 // Публикуются, только если клуб включил цены для приложения (fn_app_club_public_details).
+// Строка тарифа в «Все тарифы»: слева дни и время (у пакета — ещё название), справа цена.
+const PriceRow: React.FC<{ p: CompactPrice; cur?: string; showTitle: boolean }> = ({ p, cur, showTitle }) => {
+    const when = [p.days, p.time].filter(Boolean).join(' · ') || 'В любое время';
+    return (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '9px 0', borderTop: '1px solid var(--lf-line)' }}>
+            <div style={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                {showTitle && <div style={{ fontSize: 15, fontWeight: 600 }}>{p.title}{p.minutes ? ` · ${formatMinutes(p.minutes)}` : ''}</div>}
+                <div className={showTitle ? 'lf-label' : undefined} style={showTitle ? { marginTop: 2 } : { fontSize: 15 }}>{when}</div>
+            </div>
+            <div className="lf-num" style={{ flex: 'none', fontSize: 15, whiteSpace: 'nowrap' }}>
+                {formatMoney(p.price, p.currency || cur)}{p.minutes ? '' : '/ч'}
+            </div>
+        </div>
+    );
+};
+
 export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['prices']>; currency?: string; onEvent?: Track }> = ({ prices, currency, onEvent }) => {
     const [open, setOpen] = useState(false);
     const zones = summarizePrices(prices);
     const cur = prices[0]?.currency || currency;
+    // 21.12.2026 «Сектор»: «Все тарифы» было полотном на 80 строк. Теперь — одна зона за раз (вкладки), одинаковые
+    // цены по дням склеены, полоса с вкладками и «Свернуть» прилипает к верху, пока листаешь цены.
+    const [zoneIdx, setZoneIdx] = useState(0);
+    const secRef = useRef<HTMLElement>(null);
+    const zone = zones[Math.min(zoneIdx, zones.length - 1)];
+    const rows = zone ? compactPrices(zone.items) : [];
+    const hourly = rows.filter((r) => !r.minutes);
+    const packets = rows.filter((r) => r.minutes);
+    // Название почасового тарифа показываем, только если их несколько разных («Базовый тариф» во всех строках — шум).
+    const hourlyTitles = new Set(hourly.map((r) => r.title)).size > 1;
+    const collapse = () => {
+        setOpen(false);
+        const el = secRef.current;
+        if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+    };
     return (
-        <section className="lf-card" style={{ padding: 24 }} aria-labelledby="lf-prices-h">
+        <section ref={secRef} className="lf-card" style={{ padding: 24, scrollMarginTop: 'calc(var(--lf-bar-h, 0px) + 12px)' }} aria-labelledby="lf-prices-h">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
                 <h2 id="lf-prices-h" className="lf-h2">Цены</h2>
                 <span className="lf-label">обновляются сами</span>
@@ -132,29 +165,38 @@ export const PricesBlock: React.FC<{ prices: NonNullable<LandingPageDesign['pric
                     </span>
                 </div>
             ))}
-            <button type="button" className="lf-btn" style={{ width: '100%', marginTop: 12 }}
-                aria-expanded={open}
-                onClick={() => { setOpen((v) => !v); if (!open) onEvent?.('page_prices_open'); }}>
-                {open ? 'Свернуть' : 'Все тарифы и пакеты'}
-            </button>
-            {open && (
-                <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    {zones.map((z) => (
-                        <div key={z.zone}>
-                            <div className="lf-kicker" style={{ marginBottom: 6, overflowWrap: 'anywhere' }}>{z.zone}</div>
-                            {z.items.map((p, i) => (
-                                <div key={i} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid var(--lf-line)' }}>
-                                    <div style={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                                        <div style={{ fontSize: 15, fontWeight: 600 }}>{p.title}{p.minutes ? ` · ${formatMinutes(p.minutes)}` : ''}</div>
-                                        {p.schedule && <div className="lf-label" style={{ marginTop: 2 }}>{p.schedule}</div>}
-                                    </div>
-                                    <div style={{ flex: 'none', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                        {formatMoney(p.price, p.currency || cur)}{p.minutes ? '' : '/ч'}
-                                    </div>
-                                </div>
-                            ))}
+            {!open && (
+                <button type="button" className="lf-btn" style={{ width: '100%', marginTop: 12 }} aria-expanded={false}
+                    onClick={() => { setOpen(true); onEvent?.('page_prices_open'); }}>
+                    Все тарифы и пакеты
+                </button>
+            )}
+            {open && zone && (
+                <div style={{ marginTop: 12 }}>
+                    <div className="lf-prices-bar">
+                        {zones.length > 1 ? (
+                            <div className="lf-chips" role="tablist" aria-label="Зона">
+                                {zones.map((z, i) => (
+                                    <button key={z.zone} type="button" role="tab" aria-selected={z === zone}
+                                        className={`lf-chip${z === zone ? ' is-on' : ''}`} onClick={() => setZoneIdx(i)}>{z.zone}</button>
+                                ))}
+                            </div>
+                        ) : <div className="lf-kicker" style={{ flex: 1, minWidth: 0 }}>{zone.zone}</div>}
+                        <button type="button" className="lf-chip lf-chip--close" aria-expanded={true} onClick={collapse}>Свернуть</button>
+                    </div>
+                    {hourly.length > 0 && (
+                        <div style={{ marginTop: 8 }}>
+                            <div className="lf-kicker" style={{ marginBottom: 4 }}>Почасово</div>
+                            {hourly.map((p, i) => <PriceRow key={`h${i}`} p={p} cur={cur} showTitle={hourlyTitles} />)}
                         </div>
-                    ))}
+                    )}
+                    {packets.length > 0 && (
+                        <div style={{ marginTop: 16 }}>
+                            <div className="lf-kicker" style={{ marginBottom: 4 }}>Пакеты</div>
+                            {packets.map((p, i) => <PriceRow key={`p${i}`} p={p} cur={cur} showTitle />)}
+                        </div>
+                    )}
+                    <button type="button" className="lf-btn" style={{ width: '100%', marginTop: 16 }} aria-expanded={true} onClick={collapse}>Свернуть</button>
                 </div>
             )}
         </section>
@@ -370,6 +412,40 @@ export const VideoBlock: React.FC<{ video: NonNullable<LandingPageDesign['video'
     );
 };
 
+// Карта на весь экран (21.12.2026, «Сектор»): свой слой поверх страницы, а не Fullscreen API — на iPhone он для
+// карты не работает. Внутри — та же карта, жесты одним пальцем (страница под слоем не листается), «Закрыть» и Esc.
+const FullMap: React.FC<{ lat: number; lng: number; logoUrl?: string; clubName: string; route: string; onClose: () => void; onEvent?: Track }> = ({ lat, lng, logoUrl, clubName, route, onClose, onEvent }) => {
+    const boxRef = useRef<HTMLDivElement>(null);
+    // onClose приходит новой функцией на каждой перерисовке — карта от этого пересоздаваться не должна.
+    const closeRef = useRef(onClose);
+    useEffect(() => { closeRef.current = onClose; }, [onClose]);
+    useEffect(() => {
+        const onClose = () => closeRef.current();
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        let handle: { destroy: () => void } | null = null;
+        let cancelled = false;
+        import('./clubMap').then(({ mountClubMap }) => {
+            if (cancelled || !boxRef.current) return;
+            try { handle = mountClubMap(boxRef.current, { lat, lng, logoUrl, clubName, onError: onClose, fullscreen: true }); } catch { onClose(); }
+        }).catch(onClose);
+        return () => { cancelled = true; handle?.destroy(); document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+    }, [lat, lng, logoUrl, clubName]);
+    return createPortal(
+        <div className="lf-map-full surface-always-dark" role="dialog" aria-modal="true" aria-label={`Карта: ${clubName}`}>
+            <div ref={boxRef} style={{ position: 'absolute', inset: 0, background: 'var(--brand-night)' }} />
+            <div className="lf-map-full-bar">
+                <button type="button" className="lf-btn" onClick={onClose}>Закрыть</button>
+                <a className="lf-btn lf-btn--accent" href={route} target="_blank" rel="noopener noreferrer" onClick={() => onEvent?.('page_route_click')}>Маршрут</a>
+            </div>
+        </div>,
+        // Внутрь страницы, а не в body: цвета кнопок (--lf-*) заданы на .lf-page.
+        document.querySelector('.lf-page') ?? document.body,
+    );
+};
+
 // ─── Карта и адрес ────────────────────────────────────────────────────────────
 // Карта грузится, только когда блок доходит до экрана; нет WebGL или тайлов — остаётся адрес и маршрут.
 export const MapBlock: React.FC<{
@@ -378,6 +454,7 @@ export const MapBlock: React.FC<{
 }> = ({ map, theme, address, hours, clubName, logoUrl, onEvent }) => {
     const boxRef = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
+    const [full, setFull] = useState(false);
     useEffect(() => {
         const el = boxRef.current;
         if (!el) return;
@@ -407,7 +484,18 @@ export const MapBlock: React.FC<{
     return (
         // Карта в приложении всегда тёмная (картинка — на тёмном): карточка карты — тёмный островок в любой теме страницы.
         <section aria-labelledby="lf-map-h" className={`lf-card${theme === 'light' ? ' surface-always-dark lf-dark-island' : ''}`} style={{ overflow: 'hidden', padding: 0 }}>
-            {!failed && <div ref={boxRef} style={{ height: 280, background: 'var(--brand-night)' }} />}
+            {!failed && (
+                <div style={{ position: 'relative' }}>
+                    <div ref={boxRef} style={{ height: 280, background: 'var(--brand-night)' }} />
+                    <button type="button" className="lf-map-expand" aria-label="Карта на весь экран"
+                        onClick={() => { setFull(true); onEvent?.('page_map_full'); }}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                        </svg>
+                    </button>
+                </div>
+            )}
+            {full && <FullMap lat={map.lat} lng={map.lng} logoUrl={logoUrl} clubName={clubName} route={route} onClose={() => setFull(false)} onEvent={onEvent} />}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 16px 16px 20px', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                     <h2 id="lf-map-h" style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>{address || clubName}</h2>

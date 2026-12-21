@@ -40,7 +40,7 @@ interface LandingPageProps {
 
 type PageUtm = { source?: string; medium?: string; campaign?: string; content?: string; term?: string };
 /** Что форма отдаёт на отправку (LeadForm). */
-type SubmitForm = { name: string; phone: string; telegram?: string; hp?: string; formMs?: number };
+type SubmitForm = { name: string; phone: string; telegram?: string; hp?: string; formMs?: number; marketing?: boolean };
 
 /** Метки страницы: свои utm_* из адреса, иначе — метки короткой ссылки канала. */
 const withLinkUtm = (fromUrl: PageUtm, link: LinkUtm | null): PageUtm =>
@@ -468,6 +468,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
                     return Object.keys(ids).length ? ids : undefined;
                 })(),
                 consent_version: CONSENT_VERSION,
+                // Галочка «Хочу получать акции и новости клуба» (21.12.2026) — согласие на рекламные сообщения клуба.
+                marketing_consent: formData.marketing === true,
                 // Форма 18+: сюда доходят только после ответа «Да» на вопрос о возрасте.
                 age_confirmed: landing.form.ageGate ? true : undefined,
             };

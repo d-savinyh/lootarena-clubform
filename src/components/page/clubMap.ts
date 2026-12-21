@@ -65,6 +65,8 @@ export interface ClubMapHandle { destroy: () => void }
 /** Рисует карту в контейнере. Ошибка WebGL/тайлов — исключение: блок покажет адрес без карты. */
 export function mountClubMap(el: HTMLElement, opts: {
     lat: number; lng: number; logoUrl?: string; clubName: string; onError: () => void;
+    /** Карта на весь экран: двигается одним пальцем (страница под ней не листается). */
+    fullscreen?: boolean;
 }): ClubMapHandle {
     const map = new maplibregl.Map({
         container: el,
@@ -73,7 +75,7 @@ export function mountClubMap(el: HTMLElement, opts: {
         zoom: 14.2,
         attributionControl: { compact: true },
         // Палец на телефоне листает страницу, а не карту: двигать карту — двумя пальцами.
-        cooperativeGestures: true,
+        cooperativeGestures: !opts.fullscreen,
         maxZoom: 18,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false, visualizePitch: false }), 'top-right');

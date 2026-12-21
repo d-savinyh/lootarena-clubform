@@ -12,7 +12,7 @@ interface LeadFormProps {
     /** Валюта клуба — задаёт формат телефона: RUB → +7, BYN → +375, UZS → +998. */
     currency?: string;
     clubAddress?: string;
-    onSubmit: (data: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number }) => Promise<void>;
+    onSubmit: (data: { name: string; phone: string; telegram?: string; hp?: string; formMs?: number; marketing?: boolean }) => Promise<void>;
     isLoading?: boolean;
     /** Текст CTA-кнопки (из настроек формы) */
     ctaText?: string;
@@ -42,6 +42,11 @@ interface LeadFormProps {
 
 const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isLoading, isDesktop, ctaText, onEvent, submitError, blocked, blockReason, onBlocked, clubName, operator, foreignTrackers, autoFocus = true, draftKey }) => {
     const [consentOpen, setConsentOpen] = useState(false);
+    // 21.12.2026: согласие — пустой галочкой, которую гость ставит сам (без неё заявка не уходит); рекламные
+    // сообщения клуба — отдельной необязательной галочкой (38-ФЗ ст. 18; с 01.09.2025 согласия не смешиваем).
+    const [agree, setAgree] = useState(false);
+    const [agreeErr, setAgreeErr] = useState(false);
+    const [marketing, setMarketing] = useState(false);
     const fmt = getPhoneFormat(currency);
     const [phone, setPhone] = useState(() => (draftKey ? readPhoneDraft(draftKey) : ''));
     React.useEffect(() => {
@@ -119,7 +124,12 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
             return;
         }
         onEvent?.('phone_valid');
-        await onSubmit({ name: '', phone: `+${digits}`, hp, formMs: Date.now() - mountedAt.current });
+        if (!agree) {
+            setAgreeErr(true);
+            onEvent?.('submit_error', { error: 'consent_required' });
+            return;
+        }
+        await onSubmit({ name: '', phone: `+${digits}`, hp, formMs: Date.now() - mountedAt.current, marketing });
     };
 
     const inputClass = (hasError: boolean) =>
@@ -168,6 +178,29 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                 </div>
             </div>
 
+            {/* Галочки согласия (21.12.2026): обе пустые; первая обязательна, вторая — по желанию гостя. */}
+            <div className="space-y-2.5 text-left">
+                <label className="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked={agree}
+                        onChange={(e) => { setAgree(e.target.checked); if (e.target.checked) setAgreeErr(false); onEvent?.('consent_check', { on: e.target.checked }); }}
+                        className="lf-check" style={{ accentColor: brandColor }} aria-invalid={agreeErr || undefined} />
+                    <span className={`text-[13px] leading-snug ${agreeErr ? 'text-red-400' : 'text-white/60'}`}>
+                        Даю{' '}
+                        <button type="button" onClick={(e) => { e.preventDefault(); setConsentOpen(true); onEvent?.('consent_open'); }}
+                            className="underline decoration-white/25 hover:text-white/80 transition-colors">согласие на обработку персональных данных</button>
+                    </span>
+                </label>
+                <label className="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked={marketing}
+                        onChange={(e) => { setMarketing(e.target.checked); onEvent?.('marketing_check', { on: e.target.checked }); }}
+                        className="lf-check" style={{ accentColor: brandColor }} />
+                    <span className="text-[13px] leading-snug text-white/60">
+                        Хочу получать акции и новости {clubName ? `клуба «${clubName}»` : 'клуба'} по SMS и в мессенджерах. Отписаться можно в любой момент
+                    </span>
+                </label>
+                {agreeErr && <p className="text-xs text-red-400 text-center">Отметьте согласие, чтобы отправить заявку</p>}
+            </div>
+
             {/* CTA-кнопка */}
             {blocked && blockReason && (
                 <p className="text-[13px] text-center font-medium -mb-1" style={{ color: brandColor }}>{blockReason}</p>
@@ -178,7 +211,7 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
                 disabled={isLoading}
                 aria-disabled={blocked || undefined}
                 className={`w-full rounded-2xl font-bold text-black btn-apple disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none ${isDesktop ? 'py-[18px] text-[17px]' : 'py-4 text-base'
-                    } ${blocked ? 'opacity-50' : ''}`}
+                    } ${blocked || !agree ? 'opacity-50' : ''}`}
                 style={{
                     backgroundColor: brandColor,
                 }}
@@ -199,13 +232,9 @@ const LeadForm: React.FC<LeadFormProps> = ({ brandColor, currency, onSubmit, isL
             {/* Дисклеймер. Упоминание SmartCaptcha обязательно: значок капчи мы прячем
                 (hideShield), а условия сервиса требуют уведомить о её использовании. */}
             <p className="text-[11px] text-white/15 text-center leading-relaxed px-6">
-                Нажимая кнопку, вы даёте{' '}
-                <button type="button" onClick={() => { setConsentOpen(true); onEvent?.('consent_open'); }}
-                    className="underline decoration-white/10 hover:text-white/30 transition-colors">согласие на обработку персональных данных</button>{' '}
-                и принимаете{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer"
                     onClick={() => onEvent?.('privacy_open')}
-                    className="underline decoration-white/10 hover:text-white/30 transition-colors">политику конфиденциальности</a>.<br />
+                    className="underline decoration-white/10 hover:text-white/30 transition-colors">Политика конфиденциальности</a>.<br />
                 Форма защищена{' '}
                 <a href="https://yandex.ru/legal/smartcaptcha_termsofuse/" target="_blank" rel="noopener noreferrer"
                     className="underline decoration-white/10 hover:text-white/30 transition-colors">Yandex SmartCaptcha</a>
