@@ -19,6 +19,7 @@
    в системный шрифт. Значение токена здесь — то же семейство под именем, которое реально загружено. */
 :root, .surface-always-dark, .surface-always-light {
   --brand-font-sans: 'Geologica Variable', 'Geologica', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --brand-font-digits: 'Loot Arena Digits', var(--brand-font-sans);
 }
 
 /* Цвета Tailwind — ссылки на «Плитку», своих значений нет. */
@@ -303,10 +304,10 @@
 .lf-muted { color: var(--lf-muted); }
 /* Числа — ровными цифрами; крупные (28 px и больше) — шрифтом цифр Loot Arena, как в приложении 2.0. */
 .lf-num { font-weight: 700; font-variant-numeric: tabular-nums; }
-/* 18.12.2026 «Сектор»: «Loot Arena Digits» снят — в файле шрифта ширины цифр внутри CFF = 0, и часть браузеров
-   (Windows, телефоны клуба) ставила все цифры в одну точку. 24.12.2026 файл исправлен и проверен на Windows (Edge 159):
-   шрифт можно вернуть — здесь и в GiftPoster.css. */
-.lf-big { font-family: var(--font-sans); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+/* С 18 по 24.12.2026 здесь стоял Geologica: в файле шрифта цифр ширина знаков была 0, и на Windows и части телефонов они
+   ложились в одну точку («Сектор»). Файл исправлен и проверен на Windows, ширины сверяет `npm run build` (check:fonts).
+   Цифры — своей ширины: табличные нужны таймерам и колонкам, а в одиноком «114» между единицами получались дыры. */
+.lf-big { font-family: var(--brand-font-digits); font-weight: 800; line-height: 1; font-variant-numeric: normal; }
 /* Тёмный островок на светлой странице (карта): палитра страницы пересчитывается от тёмных токенов. */
 .lf-dark-island {
   --lf-surface: var(--brand-surface); --lf-raised: var(--brand-surface-raised); --lf-line: var(--brand-line);

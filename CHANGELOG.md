@@ -6,10 +6,12 @@
 
 ### 🔧 Исправления
 - **Файл шрифта Loot Arena Digits исправлен** — ширина знака в контуре CFF равна `hmtx` (была 0: на Windows цифры ложились
-  друг на друга, поэтому 18.12 шрифт сняли). Вид страниц не меняется: крупные числа пока набраны Geologica.
+  друг на друга, поэтому 18.12 шрифт сняли).
+- **Крупные числа снова фирменным шрифтом** — «Свободно сейчас» и сумма на плашке подарка (решение владельца 24.12). Цифры
+  своей ширины вместо табличных: в «114» между единицами были дыры.
 - `npm run build` сначала сверяет ширины знаков (`check:fonts`, `scripts/brand/check-font-widths.mjs`).
 
-**Файлы:** `public/brand/fonts/LootArenaDigits-ExtraBold.woff2`, `scripts/brand/check-font-widths.mjs`, `package.json`
+**Файлы:** `src/index.css`, `src/components/GiftPoster.css`, `public/brand/fonts/LootArenaDigits-ExtraBold.woff2`, `scripts/brand/check-font-widths.mjs`, `package.json`
 
 ---
 
