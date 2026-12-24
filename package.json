@@ -9,7 +9,8 @@
   "scripts": {
     "check:bundle": "node scripts/check-bundle.mjs",
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "check:fonts": "node scripts/brand/check-font-widths.mjs public",
+    "build": "npm run --silent check:fonts && tsc -b && vite build",
     "lint": "eslint .",
     "check:phone": "node scripts/check-phone-mask.mjs",
     "preview": "vite preview"

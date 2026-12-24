@@ -4,7 +4,12 @@
 
 ## [Unreleased]
 
-_Нет незадеплоенных изменений._
+### 🔧 Исправления
+- **Файл шрифта Loot Arena Digits исправлен** — ширина знака в контуре CFF равна `hmtx` (была 0: на Windows цифры ложились
+  друг на друга, поэтому 18.12 шрифт сняли). Вид страниц не меняется: крупные числа пока набраны Geologica.
+- `npm run build` сначала сверяет ширины знаков (`check:fonts`, `scripts/brand/check-font-widths.mjs`).
+
+**Файлы:** `public/brand/fonts/LootArenaDigits-ExtraBold.woff2`, `scripts/brand/check-font-widths.mjs`, `package.json`
 
 ---
 
