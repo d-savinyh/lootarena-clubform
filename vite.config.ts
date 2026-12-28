@@ -40,6 +40,8 @@ function precompress(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [tailwindcss(), react(), precompress()],
+  // Версия сборки — в отчёты об ошибках (utils/clientErrors.ts → реестр инцидентов Loot Arena).
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version || 'dev') },
   server: {
     port: 5174,
   },
