@@ -4,7 +4,6 @@ import ClubPicker from '../components/ClubPicker';
 import OfferCard from '../components/OfferCard';
 import LeadForm from '../components/LeadForm';
 import SuccessScreen from '../components/SuccessScreen';
-import AgeGateScreen from '../components/AgeGateScreen';
 import PageSkeleton from '../components/PageSkeleton';
 import { lazyRetry } from '../utils/recovery';
 import { dropLandingCache, readClubPageCache, readLandingCache, writeClubPageCache, writeLandingCache } from '../utils/landingCache';
@@ -15,6 +14,8 @@ const importPageLanding = () => import('../components/page/PageLanding');
 const importClubSelect = () => import('../components/page/ClubSelectScreen');
 const PageLanding = lazyRetry(importPageLanding);
 const ClubSelectScreen = lazyRetry(importClubSelect);
+// Вопрос о возрасте — только у форм с энергетиком или безалкогольным пивом, остальным на старте не нужен.
+const AgeGateScreen = lazyRetry(() => import('../components/AgeGateScreen'));
 import CookieBanner from '../components/CookieBanner';
 
 /** Плашку cookie закрыли крестиком — не показываем до конца визита (sessionStorage, v0.27.0). */
@@ -690,22 +691,24 @@ const LandingPage: React.FC<LandingPageProps> = ({ slug, link }) => {
     // Предложение, подарок и форма до ответа «Да» не рендерятся вовсе. «Нет» — текст без формы.
     if (ageGate && ageLocked) {
         return (
-            <AgeGateScreen
-                clubName={landing.club.name}
-                clubLogo={landing.club.avatarUrl}
-                gate={ageGate}
-                brandColor={brandColor}
-                declined={ageDeclined}
-                onConfirm={() => {
-                    writeConfirmedAge(ageGate.minAge);
-                    setConfirmedAge(Math.max(confirmedAge, ageGate.minAge));
-                    track('age_gate_confirm', { min_age: ageGate.minAge });
-                }}
-                onDecline={() => {
-                    setAgeDeclined(true);
-                    track('age_gate_decline', { min_age: ageGate.minAge });
-                }}
-            />
+            <Suspense fallback={<PageSkeleton />}>
+                <AgeGateScreen
+                    clubName={landing.club.name}
+                    clubLogo={landing.club.avatarUrl}
+                    gate={ageGate}
+                    brandColor={brandColor}
+                    declined={ageDeclined}
+                    onConfirm={() => {
+                        writeConfirmedAge(ageGate.minAge);
+                        setConfirmedAge(Math.max(confirmedAge, ageGate.minAge));
+                        track('age_gate_confirm', { min_age: ageGate.minAge });
+                    }}
+                    onDecline={() => {
+                        setAgeDeclined(true);
+                        track('age_gate_decline', { min_age: ageGate.minAge });
+                    }}
+                />
+            </Suspense>
         );
     }
     const handleSelectClub = (c: LandingClub) => {
