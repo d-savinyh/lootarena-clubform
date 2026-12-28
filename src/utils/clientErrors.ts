@@ -8,15 +8,18 @@
 //
 // Правила, которые этот файл держит:
 // - ничего из адреса страницы не уходит: в адресе ТВ лежит токен экрана (?screen=), у форм — метки и телефоны;
-//   из текста ошибки и стека вырезаются query-строки; сервер дополнительно чистит текст;
+//   из текста ошибки и стека вырезаются query-строки, телефоны, почта и длинные ключи. Сервер чистит только текст,
+//   стек он кладёт как есть, поэтому чистить обязан этот файл;
 // - не больше MAX_PER_PAGE событий за жизнь страницы и одна отправка одной ошибки в минуту — ТВ работает сутками,
 //   а падающая анимация иначе забьёт приёмник;
-// - отправка только fetch с keepalive (sendBeacon с application/json на чужой домен молча теряется — проверено
-//   в гостевом приложении 11.08.2026);
+// - отправка только fetch (sendBeacon с application/json на чужой домен молча теряется — проверено в гостевом
+//   приложении 11.08.2026); keepalive — лишь при уходе со страницы: Chrome до 81 (телевизоры LG) такой запрос
+//   на чужой домен отклоняет сразу, и отчёты со старых ТВ не приходили бы вовсе;
 // - сбой отправки глотается: телеметрия не должна ломать экран.
 
 const ENDPOINT = 'https://n8n.lootarena.ru/webhook/app/guest-track';
 const MAX_PER_PAGE = 30;
+const MAX_SAME = 5; // одна и та же ошибка за жизнь страницы: иначе она съела бы запас, и настоящее падение не ушло бы
 const REPEAT_MS = 60_000;
 const FLUSH_MS = 5_000;
 const BATCH = 20;
@@ -40,11 +43,12 @@ type ClientEvent = {
 let client: ClientLabel = 'widget';
 let version = 'dev';
 let screenOf: () => string | undefined = () => undefined;
+let allowed: () => boolean = () => true;
 let installed = false;
 let sent = 0;
-let queue: ClientEvent[] = [];
+const queue: ClientEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
-const lastSent = new Map<string, number>();
+const lastSent = new Map<string, { at: number; n: number }>();
 const startedAt = Date.now();
 
 const uuid = (): string => {
@@ -61,15 +65,27 @@ const uuid = (): string => {
 
 const sessionId = uuid();
 
-// Query-строки и фрагменты адресов — вон: токен экрана, метки, телефоны.
+// Вон из текста: query-строки и фрагменты адресов (токен экрана, метки), почта, длинные ключи, телефоны.
 const scrub = (s: unknown, max: number): string =>
     String(s ?? '')
         .replace(/([?#][^\s)'"<>]*)/g, '')
+        .replace(/[^\s@"'<>(),:;]+@[^\s@"'<>(),:;]+\.[a-zа-яё]{2,}/gi, '<почта>')
+        .replace(/\b[0-9a-f]{24,}\b/gi, '<ключ>')
+        .replace(/\+?\d(?:[\s().-]{0,2}\d){9,14}/g, '<номер>')
         .slice(0, max);
 
-const NOISE = /ResizeObserver loop|^Script error\.?$|Non-Error promise rejection captured with value: undefined/i;
+// Сервер выбрасывает значение длиннее 500 знаков в виде JSON, а переносы строк там удваиваются
+const fit = (v: string): string => {
+    let out = v;
+    while (JSON.stringify(out).length > 490) out = out.slice(0, out.length - 20);
+    return out;
+};
 
-const flush = (): void => {
+// Не наши поломки: отменённый запрос, пустой отказ, чужой скрипт без подробностей
+const NOISE = /ResizeObserver loop|^Script error\.?$|^Promise rejected: (undefined|null|объект \{\})?$|Non-Error promise rejection captured with value: undefined/i;
+const EXTENSION = /(chrome|moz|safari|safari-web)-extension:/i;
+
+const flush = (leaving = false): void => {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!queue.length) return;
     const events = queue.splice(0, BATCH);
@@ -78,22 +94,24 @@ const flush = (): void => {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ client, events }),
-            keepalive: true,
+            ...(leaving ? { keepalive: true } : {}),
             mode: 'cors',
             credentials: 'omit',
         }).catch(() => { /* телеметрия не ломает экран */ });
     } catch { /* старый браузер ТВ без fetch/keepalive */ }
-    if (queue.length) timer = setTimeout(flush, FLUSH_MS);
+    if (queue.length) timer = setTimeout(() => flush(), FLUSH_MS);
 };
 
 const push = (kind: Kind, message: string, extra: Record<string, unknown> = {}, source?: string): void => {
     const msg = scrub(message, 500).trim();
-    if (!msg || NOISE.test(msg)) return;
+    if (!msg || NOISE.test(msg) || EXTENSION.test(`${extra.file ?? ''} ${extra.stack ?? ''}`)) return;
+    if (!allowed()) return;
     if (sent >= MAX_PER_PAGE) return;
     const key = `${kind}|${msg}`;
     const now = Date.now();
-    if ((lastSent.get(key) ?? 0) > now - REPEAT_MS) return;
-    lastSent.set(key, now);
+    const same = lastSent.get(key);
+    if (same && (same.at > now - REPEAT_MS || same.n >= MAX_SAME)) return;
+    lastSent.set(key, { at: now, n: (same?.n ?? 0) + 1 });
     sent += 1;
 
     const context: Record<string, string | number | boolean> = {
@@ -108,7 +126,7 @@ const push = (kind: Kind, message: string, extra: Record<string, unknown> = {}, 
     } catch { /* нет connection */ }
     for (const [k, v] of Object.entries(extra)) {
         if (v === undefined || v === null || v === '') continue;
-        context[k] = typeof v === 'number' || typeof v === 'boolean' ? v : scrub(v, 480);
+        context[k] = typeof v === 'number' || typeof v === 'boolean' ? v : fit(scrub(v, 480));
     }
 
     queue.push({
@@ -124,7 +142,7 @@ const push = (kind: Kind, message: string, extra: Record<string, unknown> = {}, 
         },
     });
     if (queue.length >= BATCH) flush();
-    else if (!timer) timer = setTimeout(flush, FLUSH_MS);
+    else if (!timer) timer = setTimeout(() => flush(), FLUSH_MS);
 };
 
 const ownAsset = (url: string): boolean => {
@@ -132,18 +150,26 @@ const ownAsset = (url: string): boolean => {
 };
 
 /** Подключить один раз при старте приложения. */
-export function installClientErrors(opts: { client: ClientLabel; version?: string; screen?: () => string | undefined }): void {
+export function installClientErrors(opts: { client: ClientLabel; version?: string; screen?: () => string | undefined; allowed?: () => boolean }): void {
     if (installed || typeof window === 'undefined') return;
+    // С компьютера разработчика не шлём: горячая перезагрузка читалась бы в реестре как шквал ошибок у людей
+    // (то же правило у приложения гостя, utils/errorReporter.ts).
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)) return;
     installed = true;
     client = opts.client;
     version = (opts.version || 'dev').slice(0, 32);
     if (opts.screen) screenOf = opts.screen;
+    if (opts.allowed) allowed = opts.allowed;
 
     window.addEventListener('error', (e: ErrorEvent | Event) => {
-        const t = (e as Event).target as (HTMLElement & { src?: string; href?: string }) | null;
-        if (t && t !== (window as unknown as HTMLElement) && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+        // Сбой загрузки файла прилетает сюда же (перехват). Сообщаем только о своих скриптах и стилях: битая картинка или
+        // видео на ТВ — не падение кода, предзагрузка — не отказ (образец — приложение гостя, utils/errorReporter.ts).
+        const t = (e as Event).target as (HTMLElement & { src?: string; href?: string; rel?: string }) | null;
+        if (t && t !== (window as unknown as HTMLElement)) {
             const url = t.src || t.href || '';
-            if (ownAsset(url)) push('boot_js_failed', `Не загрузился файл: ${scrub(url, 200)}`, { file: url, tag: t.tagName.toLowerCase() }, 'resource');
+            const preload = t.tagName === 'LINK' && !/stylesheet/i.test(t.rel || '');
+            if ((t.tagName !== 'SCRIPT' && t.tagName !== 'LINK') || preload || !ownAsset(url) || !/\.(js|css)([?#]|$)/i.test(url)) return;
+            push('boot_js_failed', `Не загрузился файл: ${scrub(url, 200)}`, { file: url, tag: t.tagName.toLowerCase() }, 'resource');
             return;
         }
         const ee = e as ErrorEvent;
@@ -153,17 +179,21 @@ export function installClientErrors(opts: { client: ClientLabel; version?: strin
     }, true);
 
     window.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => {
-        const r = e.reason as { message?: string; stack?: string } | string | undefined;
-        const message = typeof r === 'string' ? r : r?.message || (() => { try { return JSON.stringify(r); } catch { return String(r); } })();
+        const r = e.reason as { name?: string; message?: string; stack?: string } | string | undefined;
+        if (r && typeof r === 'object' && r.name === 'AbortError') return;
+        // Объект без текста — только имена полей: в значениях бывают телефон и почта
+        const message = typeof r === 'string' ? r : r?.message
+            || (r && typeof r === 'object' ? `объект {${Object.keys(r).slice(0, 8).join(', ')}}` : String(r));
         push('js_error', `Promise rejected: ${message}`, { stack: typeof r === 'object' ? r?.stack : undefined }, 'promise');
     });
 
-    window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+    window.addEventListener('pagehide', () => flush(true));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(true); });
 }
 
 /** Экран упал целиком (React: createRoot onUncaughtError / ErrorBoundary). */
 export function reportBoundaryError(error: unknown, componentStack?: string, source = 'ErrorBoundary'): void {
+    if (!installed) return;
     const err = error as { message?: string; stack?: string } | undefined;
     push('boundary_error', err?.message || String(error ?? 'Ошибка'), { stack: err?.stack, component_stack: componentStack }, source);
     flush();

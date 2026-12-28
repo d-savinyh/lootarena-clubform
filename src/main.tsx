@@ -14,7 +14,7 @@ installClientErrors({
   version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev',
   screen: () => {
     const first = window.location.pathname.split('/').filter(Boolean)[0] || 'home'
-    return /^[0-9a-f]{32}$/i.test(first) ? 'tournament' : first
+    return first === 't' ? 'tournament' : first
   },
 })
 
