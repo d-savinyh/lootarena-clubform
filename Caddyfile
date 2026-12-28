@@ -38,6 +38,14 @@
 	# Safari берёт gzip. Файлы сборки идут готовыми .br/.gz (vite.config.ts → precompress, file_server ниже).
 	encode zstd gzip
 
+	# Заголовки безопасности (ревью 21.12.2026). Встраивание (X-Frame-Options / frame-ancestors) НЕ запрещаем:
+	# черновик формы ЕРП показывает в iframe (маршрут /__preview), а клубы могут вставлять форму к себе на сайт.
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000"
+	}
+
 	# Health-check Dokploy: иначе он попадает в SPA-фоллбэк и получает index.html.
 	handle /health {
 		respond "ok" 200
